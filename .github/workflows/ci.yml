@@ -104,3 +104,15 @@ jobs:
             dpkg-deb --field "$deb" Architecture | grep -qx "$arch"
             dpkg-deb --contents "$deb" | grep -q ' \./usr/local/bin/prox$'
           done
+      - name: Validate the archlinux artifacts
+        run: |
+          set -e
+          for arch in x86_64 aarch64; do
+            pkg=$(ls dist/prox-*-${arch}.pkg.tar.zst 2>/dev/null | head -1)
+            [ -n "$pkg" ] || { echo "no $arch archlinux package produced"; ls -la dist/; exit 1; }
+            echo "=== validating $pkg ==="
+            pkginfo=$(tar --zstd -xOf "$pkg" .PKGINFO)
+            grep -qx 'pkgname = prox' <<<"$pkginfo"
+            grep -qx "arch = $arch" <<<"$pkginfo"
+            tar --zstd -tf "$pkg" | grep -qx 'usr/bin/prox'
+          done
