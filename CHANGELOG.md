@@ -2,9 +2,20 @@
 
 All notable changes to this project will be documented in this file.
 
-## Unreleased
+## v0.5.0
+
+The packaging-and-platform release. prox now ships Arch Linux packages
+alongside Homebrew and apt, the TUI moves to Charm v2, `/` search applies as
+you type, and an experimental remote proxy hub lets a `prox` daemon on another
+machine publish a project's services.
 
 ### Added
+
+- **Arch Linux packages** (#126): every release now attaches `x86_64` and
+  `aarch64` `.pkg.tar.zst` packages (installing to `/usr/bin/prox`), published
+  to the signed `stridelabs` pacman repository at `pkgs.stridelabs.ai`
+  alongside the existing apt repository and Homebrew tap. CI's
+  `release-snapshot` job validates both packages on every pull request.
 
 - **Remote proxy hub: publish a project's services through a `prox` daemon on
   another machine** (plan 031). **Experimental** — new, lightly exercised
@@ -46,6 +57,13 @@ All notable changes to this project will be documented in this file.
 
 ### Changed
 
+- **TUI: `/` search is live** (#112, plan 030): in both the logs and requests
+  views the cursor jumps to matches as you type, **Enter** keeps the search,
+  and **Esc** cancels it, restoring the cursor, scroll and follow state from
+  when `/` was pressed. `/` reopens with the view's last committed term.
+  Search still only navigates (it never hides lines) and still composes with
+  the `s` filter, which was already live. Behavior change: Esc inside the bar
+  now clears that view's previously committed search; press Enter to keep it.
 - **The TUI runs on Charm v2** (plan 032): Bubble Tea
   `charm.land/bubbletea/v2`, Bubbles `charm.land/bubbles/v2` and Lip Gloss
   `charm.land/lipgloss/v2` replace the deprecated `github.com/charmbracelet`
@@ -54,6 +72,12 @@ All notable changes to this project will be documented in this file.
   cursor no longer blinks, and the mouse-pointer shape (OSC 22) is now sent
   as its own escape instead of riding inside the frame, which Bubble Tea
   v2's cell renderer would drop.
+- **Toolchain and dependencies** (#114, #124, #125, #127): Go 1.27.4,
+  refreshed Go dependencies, CI actions and the docs lockfile;
+  `gopkg.in/yaml.v3` replaced by its maintained successor
+  `go.yaml.in/yaml/v3`; GoReleaser pinned to v2.20.5; the docs build's Python
+  pinned via `.python-version`. CI now runs `govulncheck`, and Dependabot
+  opens one grouped update pull request twice a month (#115).
 
 ## v0.4.0
 
