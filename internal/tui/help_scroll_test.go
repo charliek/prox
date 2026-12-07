@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
+	tea "charm.land/bubbletea/v2"
 	"github.com/charliek/prox/internal/domain"
-	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -20,7 +20,7 @@ func TestHelp_WindowsToModalInnerHeight(t *testing.T) {
 	m = clientUpdate(m, tea.WindowSizeMsg{Width: 90, Height: 20})
 	m = clientUpdate(m, keyRune('?'))
 
-	view := m.View()
+	view := m.View().Content
 	assert.LessOrEqual(t, len(strings.Split(view, "\n")), 20,
 		"frame must not exceed terminal height")
 	assert.Contains(t, view, "Help — Logs", "border title stays visible")
@@ -38,23 +38,23 @@ func TestHelp_ScrollKeysMoveWindow(t *testing.T) {
 	m = clientUpdate(m, tea.WindowSizeMsg{Width: 90, Height: 20})
 	m = clientUpdate(m, keyRune('?'))
 
-	require.Contains(t, m.View(), "Help — Logs")
+	require.Contains(t, m.View().Content, "Help — Logs")
 	require.Greater(t, m.helpMaxOffset(), 0)
 
 	m.handleHelpKey(keyRune('j'))
 	assert.Equal(t, 1, m.helpOffset)
-	scrolled := m.View()
+	scrolled := m.View().Content
 	assert.Contains(t, scrolled, "lines 2-")
 
 	m.handleHelpKey(keyRune('k'))
 	assert.Equal(t, 0, m.helpOffset)
 
-	m.handleHelpKey(tea.KeyMsg{Type: tea.KeyPgDown})
+	m.handleHelpKey(tea.KeyPressMsg{Code: tea.KeyPgDown})
 	assert.Equal(t, m.helpPageStep(), m.helpOffset)
 
-	m.handleHelpKey(tea.KeyMsg{Type: tea.KeyEnd})
+	m.handleHelpKey(tea.KeyPressMsg{Code: tea.KeyEnd})
 	assert.Equal(t, m.helpMaxOffset(), m.helpOffset)
-	endView := m.View()
+	endView := m.View().Content
 	assert.Contains(t, endView, helpModalFooter)
 }
 
@@ -65,7 +65,7 @@ func TestHelp_KAfterGScrollsUpImmediately(t *testing.T) {
 	m = clientUpdate(m, tea.WindowSizeMsg{Width: 90, Height: 20})
 	m = clientUpdate(m, keyRune('?'))
 
-	m.handleHelpKey(tea.KeyMsg{Type: tea.KeyEnd})
+	m.handleHelpKey(tea.KeyPressMsg{Code: tea.KeyEnd})
 	bottom := m.helpOffset
 	require.Greater(t, bottom, 0)
 
@@ -79,7 +79,7 @@ func TestHelp_CloseResetsOffset(t *testing.T) {
 	m = clientUpdate(m, keyRune('?'))
 	m.helpOffset = 3
 
-	m.handleHelpKey(tea.KeyMsg{Type: tea.KeyEsc})
+	m.handleHelpKey(tea.KeyPressMsg{Code: tea.KeyEscape})
 	assert.Equal(t, ModeNormal, m.mode)
 	assert.Equal(t, 0, m.helpOffset)
 }
@@ -89,7 +89,7 @@ func TestHelp_FitsWithoutWindowing(t *testing.T) {
 	m = clientUpdate(m, tea.WindowSizeMsg{Width: 120, Height: 60})
 	m = clientUpdate(m, keyRune('?'))
 
-	view := m.View()
+	view := m.View().Content
 	assert.Contains(t, view, "Help — Logs")
 	assert.Contains(t, view, helpModalFooter)
 	assert.Equal(t, 0, m.helpMaxOffset())
@@ -104,7 +104,7 @@ func TestHelp_ResizeShrinkClampsOffsetImmediately(t *testing.T) {
 	m := newTestModel()
 	m = clientUpdate(m, tea.WindowSizeMsg{Width: 90, Height: 14})
 	m = clientUpdate(m, keyRune('?'))
-	m.handleHelpKey(tea.KeyMsg{Type: tea.KeyEnd})
+	m.handleHelpKey(tea.KeyPressMsg{Code: tea.KeyEnd})
 	bottom := m.helpOffset
 	require.Greater(t, bottom, 0)
 
@@ -132,7 +132,7 @@ func TestHelp_QuestionWithOpenMenuOpensHelp(t *testing.T) {
 	assert.Equal(t, ModeHelp, m.mode)
 	assert.False(t, m.menuOpen(), "menu closed permanently")
 
-	m = clientUpdate(m, tea.KeyMsg{Type: tea.KeyEsc})
+	m = clientUpdate(m, tea.KeyPressMsg{Code: tea.KeyEscape})
 	assert.Equal(t, ModeNormal, m.mode)
 	assert.False(t, m.menuOpen(), "closing help does not restore the menu")
 }
@@ -151,7 +151,7 @@ func TestHelp_StreamingBehindModal(t *testing.T) {
 		Process:   "STREAMBEH1", // exactly 10 cols — fully visible beside the modal
 		Line:      "live-update",
 	}))
-	view := m.View()
+	view := m.View().Content
 	assert.Contains(t, view, "STREAMBEH1")
 	assert.Contains(t, view, helpModalFooter)
 	assert.Contains(t, view, "Help — Logs")

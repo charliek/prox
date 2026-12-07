@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -449,7 +449,7 @@ func TestLogsSync_BatchAppendsNoticeThenEntries(t *testing.T) {
 	for i, e := range m.logEntries {
 		assert.Equal(t, int64(i+1), e.DisplaySeq, "every applied line is stamped, batch lines included")
 	}
-	assert.Contains(t, m.View(), "new-2", "the batch rendered")
+	assert.Contains(t, m.View().Content, "new-2", "the batch rendered")
 }
 
 // TestLogsSync_EmptyBatchIsNoOp pins that a caught-up reconnect — the common

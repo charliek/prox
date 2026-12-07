@@ -1,6 +1,10 @@
 package tui
 
-import "github.com/charmbracelet/lipgloss"
+import (
+	"image/color"
+
+	"charm.land/lipgloss/v2"
+)
 
 // styleSet holds every lipgloss style the TUI render path uses. Built wholesale
 // from a Theme; never field-mutated after publish (see SetTheme).
@@ -131,7 +135,7 @@ func CurrentThemeName() string { return currentThemeName }
 // fillBG adds Background(surface) when t.FullFill so FG-only segments still
 // paint a theme surface (SGR-reset law). Styles with their own chrome BG skip
 // this. surface is t.BG for normal rows and t.SelectionBG for the cursor band.
-func fillBG(st lipgloss.Style, t *Theme, surface lipgloss.Color) lipgloss.Style {
+func fillBG(st lipgloss.Style, t *Theme, surface color.Color) lipgloss.Style {
 	if t.FullFill {
 		return st.Background(surface)
 	}
@@ -148,7 +152,7 @@ func buildSelectionStyleSet(t *Theme) styleSet {
 	return buildStyleSetFill(t, t.SelectionBG, true)
 }
 
-func buildStyleSetFill(t *Theme, surface lipgloss.Color, selectionBand bool) styleSet {
+func buildStyleSetFill(t *Theme, surface color.Color, selectionBand bool) styleSet {
 	base := lipgloss.NewStyle()
 	if t.FullFill {
 		base = lipgloss.NewStyle().Foreground(t.FG).Background(surface)

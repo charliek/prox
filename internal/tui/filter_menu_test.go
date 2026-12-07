@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -46,7 +46,7 @@ func filterMenuRowIndex(t *testing.T, m ClientModel, label string) int {
 func activateFilterMenuRow(m ClientModel, row int) ClientModel {
 	m.openMenuFirst(MenuFilter)
 	m.menuHighlight = row
-	return clientUpdate(m, tea.KeyMsg{Type: tea.KeyEnter})
+	return clientUpdate(m, tea.KeyPressMsg{Code: tea.KeyEnter})
 }
 
 func TestFilterMenu_LogsRowsReflectProcessesAndLevels(t *testing.T) {

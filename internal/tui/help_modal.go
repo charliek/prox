@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"strings"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -357,14 +357,13 @@ func (b *BaseModel) helpModalBoxRows() (rows []string, x, y int) {
 	parts = append(parts, visible...)
 	parts = append(parts, footer)
 
-	// lipgloss Width(n) is padding-INCLUSIVE; border is added after. Passing
-	// content width shrinks the drawn box by 4 (B2). For outer w with full
-	// chrome, Width(w-2) yields outer w. Degraded: drop side padding, then
-	// the border — never render wider than the frame (padFrameRow clamps).
-	// The borderless rung keeps Padding(2,0): helpModalFrameChrome budgets
-	// 2+2 vertical chrome regardless of the horizontal ladder.
+	// lipgloss v2 Width(n) is the OUTER width — padding and border included
+	// (v1 added the border after, so this used to pass w-2). Passing content
+	// width shrinks the drawn box (B2). Degraded: drop side padding, then the
+	// border — never render wider than the frame (padFrameRow clamps). The
+	// borderless rung keeps Padding(2,0): helpModalFrameChrome budgets 2+2
+	// vertical chrome regardless of the horizontal ladder.
 	style := styles.Help
-	widthArg := w - 2
 	switch {
 	case w >= helpModalHorizChrome:
 		// Full Padding(1, 2) + border.
@@ -372,12 +371,8 @@ func (b *BaseModel) helpModalBoxRows() (rows []string, x, y int) {
 		style = style.Padding(1, 0)
 	default:
 		style = style.Padding(2, 0).UnsetBorderStyle()
-		widthArg = w
 	}
-	if widthArg < 1 {
-		widthArg = 1
-	}
-	box := style.Width(widthArg).Render(strings.Join(parts, "\n"))
+	box := style.Width(max(w, 1)).Render(strings.Join(parts, "\n"))
 	rows = strings.Split(box, "\n")
 	if bordered && len(rows) > 0 {
 		rows[0] = spliceHelpBorderTitle(rows[0], w, b.helpBorderTitle())
@@ -418,14 +413,14 @@ func (b *BaseModel) spliceHelpModal(frame string) string {
 // All events are consumed. Wheel over the box scrolls help; wheel elsewhere is
 // swallowed (never scrolls the TUI underneath). Left press outside closes and
 // clears the tracker; press inside / releases / motion are no-ops.
-func (b *BaseModel) handleHelpMouse(msg tea.MouseMsg) {
+func (b *BaseModel) handleHelpMouse(msg mouseEvent) {
 	box := b.helpModalGeometry()
 	inBox := box.Contains(msg.X, msg.Y)
 
-	if msg.Action == tea.MouseActionPress &&
-		(msg.Button == tea.MouseButtonWheelUp || msg.Button == tea.MouseButtonWheelDown) {
+	if msg.Action == mouseActionPress &&
+		(msg.Button == tea.MouseWheelUp || msg.Button == tea.MouseWheelDown) {
 		if inBox {
-			if msg.Button == tea.MouseButtonWheelDown {
+			if msg.Button == tea.MouseWheelDown {
 				b.helpOffset++
 			} else {
 				b.helpOffset--
@@ -435,7 +430,7 @@ func (b *BaseModel) handleHelpMouse(msg tea.MouseMsg) {
 		return
 	}
 
-	if msg.Action == tea.MouseActionPress && msg.Button == tea.MouseButtonLeft {
+	if msg.Action == mouseActionPress && msg.Button == tea.MouseLeft {
 		if !inBox {
 			b.exitHelp()
 		}

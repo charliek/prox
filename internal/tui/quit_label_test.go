@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -37,7 +37,7 @@ func openHelpPlain(t *testing.T, m ClientModel) string {
 	m = clientUpdate(m, tea.WindowSizeMsg{Width: 200, Height: 80})
 	m = clientUpdate(m, keyRune('?'))
 	require.Equal(t, ModeHelp, m.mode)
-	return ansi.Strip(m.View())
+	return ansi.Strip(m.View().Content)
 }
 
 // helpSectionsText flattens every key/desc pair the current view's help lists.

@@ -3,7 +3,7 @@ package tui
 import (
 	"strings"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 )
 
 // MenuID identifies a top-level menu-bar cell (plan 021 WS3).
@@ -208,7 +208,7 @@ func (b *BaseModel) openMenuSibling(next bool) {
 // except "?" which closes the menu AND opens help atomically (plan 022 WS4 /
 // panel correction 2 — closing help does NOT restore the menu).
 // Returns a command from an activated item (e.g. settings-save flash clear).
-func (b *BaseModel) handleMenuKey(msg tea.KeyMsg) tea.Cmd {
+func (b *BaseModel) handleMenuKey(msg tea.KeyPressMsg) tea.Cmd {
 	if !b.menuOpen() {
 		return nil
 	}
@@ -226,7 +226,7 @@ func (b *BaseModel) handleMenuKey(msg tea.KeyMsg) tea.Cmd {
 		prev := b.menuHighlight
 		b.menuHighlight = b.menuStepDir(id, b.menuHighlight, true, true)
 		b.followMenuWindow(prev, true)
-	case "enter", " ":
+	case "enter", "space":
 		cmd := b.activateMenuItem(id, b.menuHighlight)
 		b.closeMenu()
 		return cmd

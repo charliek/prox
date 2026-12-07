@@ -1,27 +1,17 @@
 package tui
 
 import (
+	"image/color"
 	"strconv"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
-	"github.com/muesli/termenv"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/charliek/prox/internal/domain"
 )
-
-// colorStr renders a style's foreground as its palette string ("10", "214", ...)
-// for comparison. Non-lipgloss.Color foregrounds render empty.
-func colorStr(c lipgloss.TerminalColor) string {
-	if col, ok := c.(lipgloss.Color); ok {
-		return string(col)
-	}
-	return ""
-}
 
 // TestProcessStyle_GatedStates pins the plan 013 D5 state-to-style mapping:
 // waiting is a distinct amber, blocked shares the crashed red, completed rests
@@ -34,7 +24,7 @@ func TestProcessStyle_GatedStates(t *testing.T) {
 	th := CurrentTheme()
 	tests := []struct {
 		state domain.ProcessState
-		want  lipgloss.Color
+		want  color.Color
 	}{
 		{domain.ProcessStateRunning, th.OK},
 		{domain.ProcessStateStopped, th.Dim},
@@ -47,17 +37,17 @@ func TestProcessStyle_GatedStates(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(string(tc.state), func(t *testing.T) {
-			got := colorStr(processStyle(tc.state).GetForeground())
-			if got != string(tc.want) {
-				t.Errorf("processStyle(%s) foreground = %q, want %q", tc.state, got, tc.want)
+			got := processStyle(tc.state).GetForeground()
+			if got != tc.want {
+				t.Errorf("processStyle(%s) foreground = %v, want %v", tc.state, got, tc.want)
 			}
 		})
 	}
 
 	// waiting must be visually distinct from starting (a bright yellow), the whole
 	// point of picking a separate amber.
-	if colorStr(processStyle(domain.ProcessStateWaiting).GetForeground()) ==
-		colorStr(processStyle(domain.ProcessStateStarting).GetForeground()) {
+	if processStyle(domain.ProcessStateWaiting).GetForeground() ==
+		processStyle(domain.ProcessStateStarting).GetForeground() {
 		t.Error("waiting and starting must use distinct colors")
 	}
 }
@@ -134,7 +124,6 @@ func TestStateLabel_WaitingBlockedNoTargets(t *testing.T) {
 // signal and healthDot renders nothing without a configured healthcheck, so
 // the two rows were byte-identical once stripped.
 func TestStateLabel_ColourIndependence(t *testing.T) {
-	pinANSIProfile(t)
 	withTestTheme(t, "tokyo-night")
 
 	b := newTestBaseModel()
@@ -174,17 +163,14 @@ func TestStateLabel_FrameContractHolds(t *testing.T) {
 // (plan 018 D13) reuse OK/Err rather than introducing a new palette entry.
 func TestHealthDotStyles_ReuseProcessColors(t *testing.T) {
 	th := CurrentTheme()
-	assert.Equal(t, string(th.OK), colorStr(styles.HealthyDot.GetForeground()))
-	assert.Equal(t, string(th.Err), colorStr(styles.UnhealthyDot.GetForeground()))
+	assert.Equal(t, th.OK, styles.HealthyDot.GetForeground())
+	assert.Equal(t, th.Err, styles.UnhealthyDot.GetForeground())
 }
 
 // TestHealthDot pins the process panel's health indicator (plan 018 D13):
 // healthy renders a styled " ●", unhealthy a styled " ✗" (distinct glyphs for monochrome/color-blind readability), while unknown and unset
 // (the zero value) render nothing.
 func TestHealthDot(t *testing.T) {
-	prev := lipgloss.ColorProfile()
-	lipgloss.SetColorProfile(termenv.ANSI)
-	defer lipgloss.SetColorProfile(prev)
 
 	tests := []struct {
 		name   string

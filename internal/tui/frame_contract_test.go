@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -22,7 +22,7 @@ func assertFrameContract(t *testing.T, m ClientModel) {
 	require.True(t, m.ready, "frame contract requires a ready model")
 	require.Greater(t, m.width, 0)
 	require.Greater(t, m.height, 0)
-	frame := m.View()
+	frame := m.View().Content
 	lines := strings.Split(frame, "\n")
 	require.Equal(t, m.height, len(lines), "frame row count (w=%d h=%d)", m.width, m.height)
 	for i, line := range lines {
@@ -276,7 +276,7 @@ func TestFrameContract_LiveSearchStates(t *testing.T) {
 				assertFrameContract(t, m)
 
 				// (c) after Esc cancels back to the origin (the smoke's F4).
-				m = clientUpdate(m, tea.KeyMsg{Type: tea.KeyEscape})
+				m = clientUpdate(m, tea.KeyPressMsg{Code: tea.KeyEscape})
 				require.Equal(t, ModeNormal, m.mode)
 				require.Empty(t, m.logSearchQuery)
 				assertFrameContract(t, m)
@@ -306,7 +306,7 @@ func TestFrameContract_LiveSearchStates(t *testing.T) {
 				m = clientUpdate(m, ProxyRequestMsg(newArrival("req-late", "/hello/late")))
 				assertFrameContract(t, m)
 
-				m = clientUpdate(m, tea.KeyMsg{Type: tea.KeyEscape})
+				m = clientUpdate(m, tea.KeyPressMsg{Code: tea.KeyEscape})
 				require.Empty(t, m.requestSearchQuery)
 				assertFrameContract(t, m)
 

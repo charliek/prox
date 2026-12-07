@@ -4,7 +4,7 @@ import (
 	"errors"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/charliek/prox/internal/api"
 	"github.com/charliek/prox/internal/domain"
@@ -347,31 +347,68 @@ func (m *ClientModel) noteProcessesStreamHealth(msg StreamStatusMsg) {
 	}
 }
 
-// Update handles messages
+// Update handles messages, then emits an OSC 22 pointer-shape change when the
+// hover state calls for one.
+//
+// The shape escape travels as a tea.Raw command rather than inside the frame:
+// Bubble Tea v2's cell renderer parses View content into cells and does not
+// pass an unknown OSC through, so a sequence embedded in the frame would
+// never reach the terminal. The shape is judged against the hit rects of the
+// frame currently on screen (recorded by the last render), which is what the
+// pointer is actually over.
 func (m ClientModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	next, cmd := m.update(msg)
+	if seq := next.mustPointerShape().takeSequence(next.desiredCursorShape()); seq != "" {
+		cmd = tea.Batch(cmd, tea.Raw(seq))
+	}
+	return next, cmd
+}
+
+// update is the message dispatch behind Update.
+func (m ClientModel) update(msg tea.Msg) (ClientModel, tea.Cmd) {
 	var cmd tea.Cmd
 	var cmds []tea.Cmd
 
 	switch msg := msg.(type) {
-	case tea.KeyMsg:
+	case tea.KeyPressMsg:
 		return m.handleKey(msg)
 
+	case tea.PasteMsg:
+		// v1 delivered a bracketed paste as a key carrying runes, so it went
+		// through the text bars' live-apply path (and an open menu swallowed
+		// it). v2 sends its own message; route it the same way. Outside the
+		// text modes a paste has nothing to land in.
+		if m.menuOpen() {
+			return m, nil
+		}
+		switch m.mode {
+		case ModeSearch:
+			return m, m.applySearchInput(msg)
+		case ModeStringFilter:
+			return m, m.applyStringFilterInput(msg)
+		}
+		return m, nil
+
 	case tea.MouseMsg:
-		m.noteMousePosition(msg.X, msg.Y)
+		ev, ok := toMouseEvent(msg)
+		if !ok {
+			return m, nil
+		}
+		m.noteMousePosition(ev.X, ev.Y)
 		// Modal first, then menu, then content (plan 022 WS4 — invert of the
 		// pre-modal order where menu ran before the ModeHelp short-circuit).
 		if m.mode == ModeHelp {
-			m.handleHelpMouse(msg)
+			m.handleHelpMouse(ev)
 			return m, nil
 		}
-		if handled, cmd := m.handleMenuMouse(msg); handled {
+		if handled, cmd := m.handleMenuMouse(ev); handled {
 			return m, cmd
 		}
 		// Non-menu mouse in text modes is ignored (menu blur handled above).
 		if m.mode == ModeSearch || m.mode == ModeStringFilter {
 			return m, nil
 		}
-		if handled, navCmd := m.handleContentMouse(msg); handled {
+		if handled, navCmd := m.handleContentMouse(ev); handled {
 			cmd := m.maybeFetchOlderRequests()
 			return m, tea.Batch(navCmd, cmd)
 		}
@@ -454,7 +491,7 @@ func (m ClientModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.relayout()
 			// Same order WindowSizeMsg uses: geometry first, then re-render
 			// content against it (the empty-state hints are sized to
-			// viewport.Height, so a stale render would be a row off).
+			// viewport.Height(), so a stale render would be a row off).
 			m.updateViewport()
 		}
 
@@ -537,7 +574,7 @@ func (m ClientModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 // actions (q/r/Enter) → menu openers + normal navigation. Text modes consume ?
 // as text. ModeHelp captures all keys except ctrl+c; q closes help without
 // quitting.
-func (m ClientModel) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+func (m ClientModel) handleKey(msg tea.KeyPressMsg) (ClientModel, tea.Cmd) {
 	// Global quit before open-menu capture and mode dispatch (plan 023 A3 / B3).
 	if msg.String() == "ctrl+c" {
 		return m, tea.Quit
@@ -691,9 +728,22 @@ func clientBodyToBodyData(body *api.CapturedBodyResponse) *BodyData {
 	}
 }
 
-// View renders the TUI. ModeHelp returns the live main frame with the help
+// View wraps the rendered frame in the terminal state the TUI runs in: the
+// alternate screen and all-motion mouse reporting (?1003 — free-motion menu
+// hover, plan 022 WS2). Motion floods input at cell rate: hover handlers stay
+// O(1) and mutate only on effective change, so the renderer's cell diff keeps
+// identical frames off the tty. viewport.MouseWheelEnabled is false on the
+// model so bubbles does not double-scroll wheel events (Codex #5).
+func (m ClientModel) View() tea.View {
+	v := tea.NewView(m.render())
+	v.AltScreen = true
+	v.MouseMode = tea.MouseModeAllMotion
+	return v
+}
+
+// render draws the frame. ModeHelp returns the live main frame with the help
 // modal spliced on top (plan 022 WS4) — log streams keep updating behind it.
-func (m ClientModel) View() string {
+func (m ClientModel) render() string {
 	// Frame-top reset: every renderer re-records or loses (plan 023 A1).
 	// Must run before the !ready early return so a connecting frame cannot
 	// leave prior-session rects live.
@@ -707,5 +757,5 @@ func (m ClientModel) View() string {
 	if m.mode == ModeHelp {
 		frame = m.spliceHelpModal(frame)
 	}
-	return m.appendCursorShape(frame)
+	return frame
 }

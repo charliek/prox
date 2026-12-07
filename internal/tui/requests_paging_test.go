@@ -6,7 +6,7 @@ import (
 	"net/http"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -81,7 +81,7 @@ func gotoOldest(m ClientModel) (ClientModel, tea.Cmd) {
 // navNoFetch presses key and fails if it dispatched anything. A stray command is
 // RUN before failing, so an accidental fetch also shows up in the stub's counter
 // for the enclosing assertions.
-func navNoFetch(t *testing.T, m ClientModel, key tea.KeyMsg) ClientModel {
+func navNoFetch(t *testing.T, m ClientModel, key tea.KeyPressMsg) ClientModel {
 	t.Helper()
 	m, cmd := clientUpdateModel(m, key)
 	if cmd != nil {
@@ -157,7 +157,7 @@ func TestRequestsPaging_ReachingOldestExhausts(t *testing.T) {
 	assert.Equal(t, pagingExhausted, m.pagingPhase)
 	assert.Empty(t, m.pagingCursor)
 	assert.Equal(t, []string{"older-0", "older-1", "req-000"}, requestIDs(m))
-	assert.Contains(t, m.View(), "start of history")
+	assert.Contains(t, m.View().Content, "start of history")
 
 	// Nothing further is fetchable.
 	m = navNoFetch(t, m, keyRune('g'))
@@ -345,7 +345,7 @@ func TestRequestsPaging_CursorGoneExhausts(t *testing.T) {
 	assert.Equal(t, pagingExhausted, m.pagingPhase)
 	assert.NoError(t, m.pagingErr, "end of history is not an error state")
 	assert.Empty(t, m.pagingCursor, "the dead anchor is retired with the phase")
-	view := m.View()
+	view := m.View().Content
 	assert.Contains(t, view, "start of history")
 	assert.NotContains(t, view, "⚠ older:")
 }
@@ -367,14 +367,14 @@ func TestRequestsPaging_TransientErrorStaysReadyAndRetriggers(t *testing.T) {
 
 	assert.Equal(t, pagingReady, m.pagingPhase)
 	require.Error(t, m.pagingErr)
-	assert.Contains(t, m.View(), "⚠ older: boom")
+	assert.Contains(t, m.View().Content, "⚠ older: boom")
 
 	// The same gesture re-triggers, and the note clears with the new attempt.
 	m, retry := clientUpdateModel(m, keyRune('k'))
 	require.NotNil(t, retry, "a transient failure stays re-triggerable")
 	assert.Equal(t, pagingLoading, m.pagingPhase)
 	assert.NoError(t, m.pagingErr)
-	assert.Contains(t, m.View(), "loading older…")
+	assert.Contains(t, m.View().Content, "loading older…")
 
 	m = clientUpdate(m, pageMsgFrom(t, retry))
 	assert.Equal(t, []string{"older-0", "req-000", "req-001"}, requestIDs(m))
@@ -435,7 +435,7 @@ func TestRequestsPaging_TriggerConditions(t *testing.T) {
 	cases := []struct {
 		name  string
 		build func(stub *stubTUIClient) ClientModel
-		key   tea.KeyMsg
+		key   tea.KeyPressMsg
 	}{
 		{
 			name: "follow mode on",

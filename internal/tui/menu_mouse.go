@@ -1,22 +1,22 @@
 package tui
 
 import (
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 )
 
 // handleMenuMouse handles menu-bar / dropdown clicks, menu-open wheel, and
 // free-motion hover (plan 022 WS2). Returns whether the event is fully
 // consumed and an optional command from an activated item. Wheel with a menu
 // open is always consumed (plan 022 WS3).
-func (b *BaseModel) handleMenuMouse(msg tea.MouseMsg) (bool, tea.Cmd) {
-	if msg.Action == tea.MouseActionPress &&
-		(msg.Button == tea.MouseButtonWheelUp || msg.Button == tea.MouseButtonWheelDown) {
+func (b *BaseModel) handleMenuMouse(msg mouseEvent) (bool, tea.Cmd) {
+	if msg.Action == mouseActionPress &&
+		(msg.Button == tea.MouseWheelUp || msg.Button == tea.MouseWheelDown) {
 		if !b.menuOpen() {
 			return false, nil
 		}
 		b.clearRequestClickTracker()
 		id := MenuID(b.openMenu)
-		down := msg.Button == tea.MouseButtonWheelDown
+		down := msg.Button == tea.MouseWheelDown
 		prev := b.menuHighlight
 		b.menuHighlight = b.menuStepDir(id, b.menuHighlight, down, false)
 		b.followMenuWindow(prev, down)
@@ -24,15 +24,15 @@ func (b *BaseModel) handleMenuMouse(msg tea.MouseMsg) (bool, tea.Cmd) {
 	}
 
 	// Drag: Motion with a real button — ignore entirely (no hover, no tracker touch).
-	if msg.Action == tea.MouseActionMotion && msg.Button != tea.MouseButtonNone {
+	if msg.Action == mouseActionMotion && msg.Button != tea.MouseNone {
 		return false, nil
 	}
 
-	if msg.Action == tea.MouseActionMotion {
+	if msg.Action == mouseActionMotion {
 		return b.handleMenuMotion(msg), nil
 	}
 
-	if msg.Action != tea.MouseActionPress || msg.Button != tea.MouseButtonLeft {
+	if msg.Action != mouseActionPress || msg.Button != tea.MouseLeft {
 		return false, nil
 	}
 	x, y := msg.X, msg.Y
@@ -100,7 +100,7 @@ func (b *BaseModel) handleMenuMouse(msg tea.MouseMsg) (bool, tea.Cmd) {
 // handleMenuMotion routes free hover (strix parity: the highlight IS the
 // hover — no separate hover state). Mutations are guarded per site, so a
 // no-op motion leaves an identical frame for the renderer's tty-write skip.
-func (b *BaseModel) handleMenuMotion(msg tea.MouseMsg) bool {
+func (b *BaseModel) handleMenuMotion(msg mouseEvent) bool {
 	x, y := msg.X, msg.Y
 	hits := b.mustHits()
 	consumed := false

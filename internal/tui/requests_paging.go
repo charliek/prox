@@ -5,7 +5,7 @@ import (
 	"errors"
 	"net/http"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/charliek/prox/internal/api"
 	"github.com/charliek/prox/internal/constants"

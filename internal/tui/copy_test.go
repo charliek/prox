@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -179,7 +179,7 @@ func TestCopyKeys_DetailView(t *testing.T) {
 	requests := m.filteredProxyRequests()
 	m.setRequestCursor(requests, 0)
 
-	m = clientUpdate(m, tea.KeyMsg{Type: tea.KeyEnter})
+	m = clientUpdate(m, tea.KeyPressMsg{Code: tea.KeyEnter})
 	require.Equal(t, ViewModeRequestDetail, m.viewMode)
 	m = clientUpdate(m, RequestDetailMsg{
 		ID: "req-detail", Seq: m.detailFetchSeq, Details: &RequestDetailData{

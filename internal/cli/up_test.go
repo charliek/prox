@@ -17,12 +17,12 @@ import (
 	"testing"
 	"time"
 
+	tea "charm.land/bubbletea/v2"
 	"github.com/charliek/prox/internal/config"
 	"github.com/charliek/prox/internal/domain"
 	"github.com/charliek/prox/internal/logs"
 	"github.com/charliek/prox/internal/proxyd"
 	"github.com/charliek/prox/internal/supervisor"
-	tea "github.com/charmbracelet/bubbletea"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -870,7 +870,7 @@ func TestEmitLogEntriesAfter_ReportsAnEarlyClose(t *testing.T) {
 // warning, replay the whole log ring over the terminal, and suppress the
 // shutdown summary -- all non-deterministically. It must be a clean quit.
 func TestClassifyTUIExit(t *testing.T) {
-	// The shapes bubbletea v1.3.10 actually produces: the event loop returns
+	// The shapes bubbletea v2.2.0 actually produces: the event loop returns
 	// ErrInterrupted for an InterruptMsg and Run then wraps every killing error
 	// as "ErrProgramKilled: <cause>" (tea.go).
 	interrupted := fmt.Errorf("%w: %w", tea.ErrProgramKilled, tea.ErrInterrupted)

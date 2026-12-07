@@ -19,7 +19,8 @@ const (
 )
 
 // pointerShapeCache tracks the last emitted OSC-22 shape behind a shared
-// pointer (View is a value receiver — plan 023 C17 / value-copy law).
+// pointer (the model is a value type — plan 023 C17 / value-copy law).
+// ClientModel.Update emits a change as a tea.Raw command.
 type pointerShapeCache struct {
 	current cursorShape
 	// emissions records every sequence returned from takeSequence when record
@@ -59,7 +60,7 @@ func (b *BaseModel) mustPointerShape() *pointerShapeCache {
 }
 
 // noteMousePosition records the last pointer cell for cursor-shape computation
-// in View(). Updated on every mouse message before routing handlers.
+// at the end of Update. Updated on every mouse message before routing handlers.
 func (b *BaseModel) noteMousePosition(x, y int) {
 	b.lastMouseX = x
 	b.lastMouseY = y
@@ -105,17 +106,6 @@ func (b *BaseModel) desiredCursorShape() cursorShape {
 	}
 
 	return cursorShapeDefault
-}
-
-// appendCursorShape prepends an OSC-22 sequence when the desired pointer shape
-// changed. bubbletea owns stdout during the session, so View emits the escape
-// as part of the frame (verified zero-width under x/ansi.StringWidth).
-func (b *BaseModel) appendCursorShape(frame string) string {
-	seq := b.mustPointerShape().takeSequence(b.desiredCursorShape())
-	if seq == "" {
-		return frame
-	}
-	return seq + frame
 }
 
 // resetTerminalPointer restores the default mouse pointer after the TUI exits.

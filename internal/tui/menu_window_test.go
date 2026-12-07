@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -102,7 +102,7 @@ func TestMenuWindow_NoIndicatorsWhenAvailSmall(t *testing.T) {
 	for _, r := range hits.dropdown.Rows {
 		assert.NotEqual(t, -1, r.Index, "no indicator rows when avail < 4")
 	}
-	assert.NotContains(t, stripANSI(m.View()), "more")
+	assert.NotContains(t, stripANSI(m.View().Content), "more")
 }
 
 func TestMenuWindow_FollowsHighlightKeyboard(t *testing.T) {
@@ -149,7 +149,7 @@ func TestMenuWindow_SiblingSlideResetsOffset(t *testing.T) {
 	}
 	require.Greater(t, m.menuWindow, 0)
 
-	m = clientUpdate(m, tea.KeyMsg{Type: tea.KeyLeft}) // Theme → Filter
+	m = clientUpdate(m, tea.KeyPressMsg{Code: tea.KeyLeft}) // Theme → Filter
 	assert.Equal(t, int(MenuFilter), m.openMenu)
 	assert.Equal(t, 0, m.menuWindow, "sibling slide resets window")
 }
@@ -202,21 +202,20 @@ func TestMenuWheel_ConsumedOverLogsArea(t *testing.T) {
 	m.settings.MenuBar = true
 	m = clientUpdate(m, tea.WindowSizeMsg{Width: 80, Height: 24})
 	m = clientUpdate(m, keyRune('g')) // top, follow off
-	require.Equal(t, 0, m.viewport.YOffset)
+	require.Equal(t, 0, m.viewport.YOffset())
 
 	m = openThemeMenu(m)
 	require.True(t, m.menuOpen())
-	yoBefore := m.viewport.YOffset
+	yoBefore := m.viewport.YOffset()
 	hlBefore := m.menuHighlight
 
 	// Wheel over the logs area (Y well below menu) must NOT scroll viewport.
-	m = clientUpdate(m, tea.MouseMsg{
+	m = clientUpdate(m, tea.MouseWheelMsg{
 		X: 0, Y: 15,
-		Action: tea.MouseActionPress,
-		Button: tea.MouseButtonWheelDown,
+		Button: tea.MouseWheelDown,
 	})
 	assert.True(t, m.menuOpen())
-	assert.Equal(t, yoBefore, m.viewport.YOffset, "menu-open wheel must not scroll viewport")
+	assert.Equal(t, yoBefore, m.viewport.YOffset(), "menu-open wheel must not scroll viewport")
 	assert.Equal(t, hlBefore+1, m.menuHighlight)
 }
 
@@ -224,10 +223,10 @@ func TestMenuWheel_ClosedStillScrollsViewport(t *testing.T) {
 	m := newLogsModel(10, mouseTestLines(30))
 	m = clientUpdate(m, keyRune('g'))
 	require.False(t, m.menuOpen())
-	require.Equal(t, 0, m.viewport.YOffset)
+	require.Equal(t, 0, m.viewport.YOffset())
 
 	m = clientUpdate(m, wheelDown())
-	assert.Equal(t, wheelScrollRows, m.viewport.YOffset)
+	assert.Equal(t, wheelScrollRows, m.viewport.YOffset())
 }
 
 // assertDropdownRectGeometry pins the shared geometry honesty checks used by
@@ -263,7 +262,7 @@ func assertDropdownRectGeometry(t *testing.T, m ClientModel) {
 	}
 	// No frame row should carry two dropdown/panel bottom-left corners.
 	br := lipgloss.RoundedBorder()
-	for i, line := range strings.Split(m.View(), "\n") {
+	for i, line := range strings.Split(m.View().Content, "\n") {
 		plain := ansi.Strip(line)
 		assert.LessOrEqual(t, strings.Count(plain, br.BottomLeft), 1,
 			"row %d must not contain two bottom-border glyph runs: %q", i, plain)
@@ -445,9 +444,9 @@ func TestMenuWindow_DegenerateAvailZero(t *testing.T) {
 	// Enter still activates via menuHighlight (not rects).
 	dir := t.TempDir()
 	withTestSettingsPath(t, filepath.Join(dir, "config.toml"))
-	m = clientUpdate(m, tea.KeyMsg{Type: tea.KeyDown}) // dark
+	m = clientUpdate(m, tea.KeyPressMsg{Code: tea.KeyDown}) // dark
 	require.Equal(t, 1, m.menuHighlight)
-	m = clientUpdate(m, tea.KeyMsg{Type: tea.KeyEnter})
+	m = clientUpdate(m, tea.KeyPressMsg{Code: tea.KeyEnter})
 	assert.False(t, m.menuOpen())
 	assert.Equal(t, "dark", CurrentThemeName())
 }

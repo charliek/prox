@@ -1855,7 +1855,7 @@ const (
 // log ring over it and suppressing the shutdown summary would be a spurious,
 // race-dependent failure report — so it is treated exactly like a `q` quit.
 // tui.IsCleanExit owns the bubbletea identifiers behind that (verified against
-// the vendored v1.3.10).
+// bubbletea v2.2.0).
 func classifyTUIExit(runErr error, mode tuiMode) tuiExitKind {
 	if tui.IsCleanExit(runErr) {
 		return tuiExitClean

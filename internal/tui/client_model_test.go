@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -355,13 +355,13 @@ func TestClientModel_ConnectionErrorDerivedFromProcessesStream(t *testing.T) {
 	})
 	require.Error(t, m.connectionError)
 	assert.EqualError(t, m.connectionError, "connection refused")
-	assert.Contains(t, m.View(), "Connection error (retrying...)")
-	assert.NotContains(t, m.View(), "processes:", "the processes stream never renders its own segment")
+	assert.Contains(t, m.View().Content, "Connection error (retrying...)")
+	assert.NotContains(t, m.View().Content, "processes:", "the processes stream never renders its own segment")
 
 	// Recovery clears it.
 	m = clientUpdate(m, statusMsg(StreamProcesses, stream.StateOK))
 	assert.NoError(t, m.connectionError)
-	assert.NotContains(t, m.View(), "Connection error")
+	assert.NotContains(t, m.View().Content, "Connection error")
 }
 
 // TestClientModel_ConnectionErrorCleanDropHasGenericError covers the drop with
@@ -372,7 +372,7 @@ func TestClientModel_ConnectionErrorCleanDropHasGenericError(t *testing.T) {
 
 	require.Error(t, m.connectionError)
 	assert.Equal(t, errProcessesStreamLost, m.connectionError)
-	assert.Contains(t, m.View(), "Connection error (retrying...)")
+	assert.Contains(t, m.View().Content, "Connection error (retrying...)")
 }
 
 // TestClientModel_ConnectionErrorClosedStream pins the terminal case: a loop
@@ -386,8 +386,8 @@ func TestClientModel_ConnectionErrorClosedStream(t *testing.T) {
 	assert.EqualError(t, m.connectionError, "api error 401")
 	// Terminal means no retry will ever happen — the rendering must not
 	// promise one (codex C12 finding).
-	assert.Contains(t, m.View(), "Connection lost: api error 401")
-	assert.NotContains(t, m.View(), "retrying")
+	assert.Contains(t, m.View().Content, "Connection lost: api error 401")
+	assert.NotContains(t, m.View().Content, "retrying")
 }
 
 // TestClientModel_ConnectionErrorLatchedThroughRetrySyncing pins the outage
@@ -401,11 +401,11 @@ func TestClientModel_ConnectionErrorLatchedThroughRetrySyncing(t *testing.T) {
 
 	m = clientUpdate(m, statusMsg(StreamProcesses, stream.StateSyncing))
 	assert.Error(t, m.connectionError, "a retry's pre-dial Syncing must not clear the outage")
-	assert.Contains(t, m.View(), "Connection error (retrying...)")
+	assert.Contains(t, m.View().Content, "Connection error (retrying...)")
 
 	m = clientUpdate(m, statusMsg(StreamProcesses, stream.StateOK))
 	assert.NoError(t, m.connectionError, "only OK clears the outage")
-	assert.Contains(t, m.View(), "Connected via API")
+	assert.Contains(t, m.View().Content, "Connected via API")
 }
 
 // TestClientModel_ConnectionErrorOldDaemon pins the version-skew rendering: a
@@ -419,8 +419,8 @@ func TestClientModel_ConnectionErrorOldDaemon(t *testing.T) {
 	assert.Contains(t, m.connectionError.Error(), "too old")
 	// The park never self-heals by waiting, so the actionable hint renders
 	// instead of the transient "retrying..." wording.
-	assert.Contains(t, m.View(), "too old")
-	assert.NotContains(t, m.View(), "Connection error (retrying...)")
+	assert.Contains(t, m.View().Content, "too old")
+	assert.NotContains(t, m.View().Content, "Connection error (retrying...)")
 }
 
 // TestClientModel_ConnectionErrorIgnoresOtherStreams pins that the derivation
@@ -432,7 +432,7 @@ func TestClientModel_ConnectionErrorIgnoresOtherStreams(t *testing.T) {
 	m = clientUpdate(m, statusMsg(StreamRequests, stream.StateUnavailable))
 
 	assert.NoError(t, m.connectionError)
-	view := m.View()
+	view := m.View().Content
 	assert.NotContains(t, view, "Connection error")
 	assert.Contains(t, view, "⚠ logs: reconnecting…")
 }
@@ -442,7 +442,7 @@ func TestClientModel_ConnectionErrorIgnoresOtherStreams(t *testing.T) {
 func TestClientModel_StartupIsQuiet(t *testing.T) {
 	m := readyClientModel()
 	assert.NoError(t, m.connectionError)
-	assert.NotContains(t, m.View(), "Connection error")
+	assert.NotContains(t, m.View().Content, "Connection error")
 
 	m = clientUpdate(m, statusMsg(StreamProcesses, stream.StateConnecting))
 	assert.NoError(t, m.connectionError)
@@ -459,7 +459,7 @@ func TestClientModel_EnterOpensCursorRow(t *testing.T) {
 	m = clientUpdate(m, keyRune('k')) // req-007
 	require.Equal(t, "req-007", m.cursorID)
 
-	newModel, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	newModel, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	m = newModel.(ClientModel)
 	assert.Equal(t, ViewModeRequestDetail, m.viewMode)
 	assert.Equal(t, "req-007", m.selectedRequestID)
@@ -479,11 +479,11 @@ func TestClientModel_EnterOpensCursorRow(t *testing.T) {
 func TestClientModel_EnterGotoTop(t *testing.T) {
 	stub := &stubTUIClient{}
 	m := newClientRequestsModel(stub, 30, 5) // follow on -> viewport scrolled down
-	require.Greater(t, m.viewport.YOffset, 0)
+	require.Greater(t, m.viewport.YOffset(), 0)
 
-	m = clientUpdate(m, tea.KeyMsg{Type: tea.KeyEnter})
+	m = clientUpdate(m, tea.KeyPressMsg{Code: tea.KeyEnter})
 	assert.Equal(t, ViewModeRequestDetail, m.viewMode)
-	assert.Equal(t, 0, m.viewport.YOffset)
+	assert.Equal(t, 0, m.viewport.YOffset())
 }
 
 // newClientDetailModel builds a ready ClientModel with no requests loaded
@@ -546,7 +546,7 @@ func TestClientModel_DetailLiveRefresh_MatchingFinalReturnsFetchCmd(t *testing.T
 	m := newClientRequestsModel(stub, 1, 5)
 	require.Equal(t, "req-000", m.cursorID)
 
-	newModel, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	newModel, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	m = newModel.(ClientModel)
 	require.NotNil(t, cmd)
 	m = clientUpdate(m, cmd())
@@ -717,7 +717,7 @@ func TestClientModel_DetailLiveRefresh_EscClearsRefreshFailed(t *testing.T) {
 	m.requestDetail = inFlightDetailFor("req-1")
 	m.detailRefreshFailed = true
 
-	m = clientUpdate(m, tea.KeyMsg{Type: tea.KeyEsc})
+	m = clientUpdate(m, tea.KeyPressMsg{Code: tea.KeyEscape})
 
 	assert.Equal(t, ViewModeRequests, m.viewMode)
 	assert.False(t, m.detailRefreshFailed)
@@ -743,6 +743,26 @@ func runCmdWithin(t *testing.T, cmd tea.Cmd) tea.Msg {
 		t.Fatal("command produced no message")
 		return nil
 	}
+}
+
+// runCmdMsgs runs cmd like runCmdWithin and flattens a tea.BatchMsg into the
+// messages of the commands inside it. Update may batch an OSC 22 pointer-shape
+// tea.Raw alongside its real command, so assertions about "the" command look
+// through the batch.
+func runCmdMsgs(t *testing.T, cmd tea.Cmd) []tea.Msg {
+	t.Helper()
+	msg := runCmdWithin(t, cmd)
+	batch, ok := msg.(tea.BatchMsg)
+	if !ok {
+		return []tea.Msg{msg}
+	}
+	var out []tea.Msg
+	for _, c := range batch {
+		if c != nil {
+			out = append(out, runCmdMsgs(t, c)...)
+		}
+	}
+	return out
 }
 
 // TestClientModel_InitWithoutShutdownChReturnsNil pins the attach shape: no
@@ -771,7 +791,7 @@ func TestClientModel_ExternalShutdownQuits(t *testing.T) {
 	assert.Equal(t, ExternalShutdownMsg{}, runCmdWithin(t, cmd))
 
 	_, quitCmd := m.Update(ExternalShutdownMsg{})
-	assert.Equal(t, tea.QuitMsg{}, runCmdWithin(t, quitCmd),
+	assert.Contains(t, runCmdMsgs(t, quitCmd), tea.Msg(tea.QuitMsg{}),
 		"an external shutdown leaves through the same quit as q/Ctrl-C")
 }
 
@@ -800,7 +820,7 @@ func TestClientModel_ConnectedStatusFromOptions(t *testing.T) {
 	nm, _ := m.Update(tea.WindowSizeMsg{Width: 200, Height: 20})
 	m = nm.(ClientModel)
 
-	view := m.View()
+	view := m.View().Content
 	assert.Contains(t, view, "Managing 2 processes")
 	assert.NotContains(t, view, "Connected via API", "no wording is hardcoded any more")
 }
@@ -812,7 +832,7 @@ func TestClientModel_EmptyConnectedStatusRendersNothing(t *testing.T) {
 	nm, _ := m.Update(tea.WindowSizeMsg{Width: 200, Height: 20})
 	m = nm.(ClientModel)
 
-	assert.NotContains(t, m.View(), "Connected via API")
+	assert.NotContains(t, m.View().Content, "Connected via API")
 }
 
 // TestClientModel_HelpConfigFromOptions pins the help modal's two per-caller
@@ -830,7 +850,7 @@ func TestClientModel_HelpConfigFromOptions(t *testing.T) {
 	m = nm.(ClientModel)
 	require.True(t, m.mode == ModeHelp)
 
-	help := m.View()
+	help := m.View().Content
 	assert.Contains(t, help, "Quit (stops all processes)")
 	assert.NotContains(t, help, "(Client Mode)")
 	assert.NotContains(t, help, "daemon continues running")

@@ -13,25 +13,15 @@ import (
 	"testing"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
-	"github.com/muesli/termenv"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/charliek/prox/internal/domain"
 	"github.com/charliek/prox/internal/proxy"
 )
-
-// pinTrueColorProfile forces TrueColor so FullFill BG sequences are RGB
-// (the B1 guarantee does not apply to NO_COLOR/ASCII output).
-func pinTrueColorProfile(t *testing.T) {
-	t.Helper()
-	prev := lipgloss.ColorProfile()
-	lipgloss.SetColorProfile(termenv.TrueColor)
-	t.Cleanup(func() { lipgloss.SetColorProfile(prev) })
-}
 
 // cellBG is one display cell's active background after walking preceding SGR.
 // BG == "" means the terminal default background (unset / SGR 0 / SGR 49).
@@ -46,7 +36,7 @@ type cellBG struct {
 func scanFrameCellBGs(frame string) [][]cellBG {
 	p := ansi.NewParser()
 	var state byte
-	active := ""
+	var active sgrState
 	var rows [][]cellBG
 	var row []cellBG
 	col := 0
@@ -64,7 +54,7 @@ func scanFrameCellBGs(frame string) [][]cellBG {
 
 		if width > 0 {
 			for i := 0; i < width; i++ {
-				row = append(row, cellBG{Row: len(rows), Col: col, BG: active})
+				row = append(row, cellBG{Row: len(rows), Col: col, BG: active.visibleBG()})
 				col++
 			}
 			input = input[n:]
@@ -78,7 +68,7 @@ func scanFrameCellBGs(frame string) [][]cellBG {
 		}
 
 		if ansi.Cmd(p.Command()).Final() == 'm' {
-			active = applySGRBackground(active, p.Params())
+			active = applySGR(active, p.Params())
 		}
 		input = input[n:]
 	}
@@ -88,10 +78,27 @@ func scanFrameCellBGs(frame string) [][]cellBG {
 	return rows
 }
 
-// applySGRBackground updates the active BG key from an SGR parameter list.
-func applySGRBackground(cur string, params ansi.Params) string {
+// sgrState is the SGR state the frame scanners track: background,
+// foreground, and reverse video. Reverse matters since Bubble Tea v2: the
+// bubbles textinput virtual cursor is drawn as Reverse over a foreground-only
+// style, so the cursor cell's VISIBLE background is its foreground colour.
+type sgrState struct {
+	bg, fg  string
+	reverse bool
+}
+
+// visibleBG is the background a terminal actually paints for the cell.
+func (s sgrState) visibleBG() string {
+	if s.reverse {
+		return s.fg
+	}
+	return s.bg
+}
+
+// applySGR updates st from an SGR parameter list.
+func applySGR(st sgrState, params ansi.Params) sgrState {
 	if len(params) == 0 {
-		return ""
+		return sgrState{}
 	}
 	i := 0
 	for i < len(params) {
@@ -101,27 +108,42 @@ func applySGRBackground(cur string, params ansi.Params) string {
 		}
 		switch {
 		case val == 0:
-			cur = ""
+			st = sgrState{}
+			i++
+		case val == 7:
+			st.reverse = true
+			i++
+		case val == 27:
+			st.reverse = false
 			i++
 		case val == 49:
-			cur = ""
+			st.bg = ""
 			i++
-		case val >= 40 && val <= 47:
-			cur = fmt.Sprintf("ansi:%d", val)
+		case val == 39:
+			st.fg = ""
 			i++
-		case val >= 100 && val <= 107:
-			cur = fmt.Sprintf("ansi:%d", val)
+		case val >= 40 && val <= 47, val >= 100 && val <= 107:
+			st.bg = fmt.Sprintf("ansi:%d", val)
 			i++
-		case val == 48:
+		case val >= 30 && val <= 37, val >= 90 && val <= 97:
+			// Same key space as the BG form so a reversed cell compares
+			// against the theme's BG keys.
+			st.fg = fmt.Sprintf("ansi:%d", val+10)
+			i++
+		case val == 48 || val == 38:
 			var co color.Color
 			n := ansi.ReadStyleColor(params[i:], &co)
 			if n <= 0 {
 				i++
 				continue
 			}
-			cur = colorBGKey(co)
+			if val == 48 {
+				st.bg = colorBGKey(co)
+			} else {
+				st.fg = colorBGKey(co)
+			}
 			i += n
-		case val == 38 || val == 58:
+		case val == 58:
 			var co color.Color
 			n := ansi.ReadStyleColor(params[i:], &co)
 			if n <= 0 {
@@ -133,7 +155,7 @@ func applySGRBackground(cur string, params ansi.Params) string {
 			i++
 		}
 	}
-	return cur
+	return st
 }
 
 func colorBGKey(c color.Color) string {
@@ -158,7 +180,7 @@ func colorBGKey(c color.Color) string {
 func childSpanExemptCells(frame string, allowed map[string]bool, inLogContent func(row, col int) bool) map[[2]int]bool {
 	p := ansi.NewParser()
 	var state byte
-	active := ""
+	var active sgrState
 	rowIdx := 0
 	col := 0
 	sawChrome := false
@@ -186,7 +208,7 @@ func childSpanExemptCells(frame string, allowed map[string]bool, inLogContent fu
 		if width > 0 {
 			for i := 0; i < width; i++ {
 				if inLogContent != nil && inLogContent(rowIdx, col) {
-					if isChrome(active) {
+					if isChrome(active.visibleBG()) {
 						sawChrome = true
 						inChild = false
 					} else if sawChrome {
@@ -211,7 +233,7 @@ func childSpanExemptCells(frame string, allowed map[string]bool, inLogContent fu
 		}
 
 		if ansi.Cmd(p.Command()).Final() == 'm' {
-			active = applySGRBackground(active, p.Params())
+			active = applySGR(active, p.Params())
 		}
 		input = input[n:]
 	}
@@ -219,18 +241,19 @@ func childSpanExemptCells(frame string, allowed map[string]bool, inLogContent fu
 }
 
 // themeChromeBGKeys returns the set of background keys a FullFill theme may
-// paint on TUI-generated cells (theme surface + chrome slots).
+// paint on TUI-generated cells (theme surface + chrome slots). Cursor is the
+// textinput cursor cell, drawn in reverse video (see sgrState).
 func themeChromeBGKeys(t *Theme) map[string]bool {
 	keys := map[string]bool{}
-	for _, c := range []lipgloss.Color{
-		t.BG, t.HeaderBG, t.FooterBG, t.SelectionBG, t.SearchHitBG, t.ErrBadgeBG,
+	for _, c := range []color.Color{
+		t.BG, t.HeaderBG, t.FooterBG, t.SelectionBG, t.SearchHitBG, t.ErrBadgeBG, t.Cursor,
 	} {
 		keys[lipglossColorBGKey(c)] = true
 	}
 	return keys
 }
 
-func lipglossColorBGKey(c lipgloss.Color) string {
+func lipglossColorBGKey(c color.Color) string {
 	st := lipgloss.NewStyle().Background(c)
 	rendered := st.Render(" ")
 	cells := scanFrameCellBGs(rendered)
@@ -277,7 +300,6 @@ func assertNoDefaultBGOutsideExempt(t *testing.T, frame string, th *Theme, exemp
 }
 
 func TestFrameFill_LightTheme_ChromePaddingOverlays(t *testing.T) {
-	pinTrueColorProfile(t)
 	withTestTheme(t, "light")
 	th := CurrentTheme()
 	require.True(t, th.FullFill)
@@ -313,13 +335,13 @@ func TestFrameFill_LightTheme_ChromePaddingOverlays(t *testing.T) {
 
 	// Corpus A: normal logs frame (padding + process spacer + plain level-less
 	// line must carry theme BG; nested child escapes stay exempt mid-span).
-	frame := m.View()
+	frame := m.View().Content
 	assertFrameContract(t, m)
 
 	prefixW := logPrefixWidth()
 	ox, oy := m.viewportOrigin()
 	vpTop := oy
-	vpBot := oy + m.viewport.Height - 1
+	vpBot := oy + m.viewport.Height() - 1
 	inLogContent := func(row, col int) bool {
 		if row < vpTop || row > vpBot {
 			return false
@@ -348,7 +370,7 @@ func TestFrameFill_LightTheme_ChromePaddingOverlays(t *testing.T) {
 	// Corpus B: requests view — unstyled URL + 3xx status + mid-band duration.
 	m.setViewMode(ViewModeRequests)
 	m.updateViewport()
-	frame = m.View()
+	frame = m.View().Content
 	assertFrameContract(t, m)
 	// Request row content after the marker is TUI-formatted; URL/status are
 	// Base-wrapped under FullFill, so no content exemption needed — every cell
@@ -358,15 +380,15 @@ func TestFrameFill_LightTheme_ChromePaddingOverlays(t *testing.T) {
 	// Corpus C: menu overlay.
 	m = clientUpdate(m, keyRune('v'))
 	require.True(t, m.menuOpen())
-	frame = m.View()
+	frame = m.View().Content
 	assertFrameContract(t, m)
 	assertNoDefaultBGOutsideExempt(t, frame, th, nil)
 
 	// Corpus D: help overlay (closes menu first).
-	m = clientUpdate(m, tea.KeyMsg{Type: tea.KeyEsc})
+	m = clientUpdate(m, tea.KeyPressMsg{Code: tea.KeyEscape})
 	m = clientUpdate(m, keyRune('?'))
 	require.Equal(t, ModeHelp, m.mode)
-	frame = m.View()
+	frame = m.View().Content
 	assertFrameContract(t, m)
 	assertNoDefaultBGOutsideExempt(t, frame, th, nil)
 }
@@ -379,7 +401,6 @@ func logPrefixWidth() int {
 }
 
 func TestLegacy_FullFillExempt(t *testing.T) {
-	pinTrueColorProfile(t)
 	withTestTheme(t, "legacy")
 	th := CurrentTheme()
 	require.False(t, th.FullFill, "legacy must keep FullFill=false")
@@ -431,7 +452,6 @@ func TestLegacy_FullFillExempt(t *testing.T) {
 func TestLegacy_ProcessPanelByteIdentity(t *testing.T) {
 	// Pin the legacy panel escape shape: Header MarginBottom still emits the
 	// unstyled spacer row inside Header.Render (FullFill replaces that path).
-	pinANSIProfile(t)
 	withTestTheme(t, "legacy")
 
 	b := newTestBaseModel()
@@ -453,17 +473,17 @@ func TestLegacy_ProcessPanelByteIdentity(t *testing.T) {
 func assertViewportRowBG(t *testing.T, frame string, m ClientModel, contentRow int, wantBG string, allowHit string) {
 	t.Helper()
 	ox, oy := m.viewportOrigin()
-	local := contentRow - m.viewport.YOffset
+	local := contentRow - m.viewport.YOffset()
 	require.GreaterOrEqual(t, local, 0)
-	require.Less(t, local, m.viewport.Height)
+	require.Less(t, local, m.viewport.Height())
 	frameRow := oy + local
 	rows := scanFrameCellBGs(frame)
 	require.Greater(t, len(rows), frameRow)
 	row := rows[frameRow]
-	require.GreaterOrEqual(t, len(row), ox+m.viewport.Width,
-		"frame row %d too short for viewport (len=%d need %d)", frameRow, len(row), ox+m.viewport.Width)
+	require.GreaterOrEqual(t, len(row), ox+m.viewport.Width(),
+		"frame row %d too short for viewport (len=%d need %d)", frameRow, len(row), ox+m.viewport.Width())
 	var bad []string
-	for col := ox; col < ox+m.viewport.Width; col++ {
+	for col := ox; col < ox+m.viewport.Width(); col++ {
 		bg := row[col].BG
 		if bg == wantBG || (allowHit != "" && bg == allowHit) {
 			continue
@@ -480,7 +500,6 @@ func assertViewportRowBG(t *testing.T, frame string, m ClientModel, contentRow i
 }
 
 func TestSelectionBand_SingleLineLogRow(t *testing.T) {
-	pinTrueColorProfile(t)
 	withTestTheme(t, "tokyo-night")
 	th := CurrentTheme()
 	require.True(t, th.FullFill)
@@ -493,7 +512,7 @@ func TestSelectionBand_SingleLineLogRow(t *testing.T) {
 	require.Equal(t, 1, m.logCursorIdx)
 	require.True(t, m.inSelectionBand(m.logCursorIdx))
 
-	frame := m.View()
+	frame := m.View().Content
 	assertFrameContract(t, m)
 	assertViewportRowBG(t, frame, m, m.logCursorIdx, selKey, hitKey)
 	// ❯ marker retained on the band row.
@@ -501,7 +520,6 @@ func TestSelectionBand_SingleLineLogRow(t *testing.T) {
 }
 
 func TestSelectionBand_WrappedLogEntry(t *testing.T) {
-	pinTrueColorProfile(t)
 	withTestTheme(t, "tokyo-night")
 	th := CurrentTheme()
 	selKey := lipglossColorBGKey(th.SelectionBG)
@@ -518,10 +536,10 @@ func TestSelectionBand_WrappedLogEntry(t *testing.T) {
 	sp := m.logRowSpans[m.logCursorSeq]
 	require.Greater(t, sp.Last-sp.First, 0, "selected entry must wrap across display rows")
 
-	frame := m.View()
+	frame := m.View().Content
 	assertFrameContract(t, m)
 	for r := sp.First; r <= sp.Last; r++ {
-		if r < m.viewport.YOffset || r >= m.viewport.YOffset+m.viewport.Height {
+		if r < m.viewport.YOffset() || r >= m.viewport.YOffset()+m.viewport.Height() {
 			continue
 		}
 		assertViewportRowBG(t, frame, m, r, selKey, hitKey)
@@ -529,7 +547,6 @@ func TestSelectionBand_WrappedLogEntry(t *testing.T) {
 }
 
 func TestSelectionBand_SearchHitPrecedence(t *testing.T) {
-	pinTrueColorProfile(t)
 	withTestTheme(t, "tokyo-night")
 	th := CurrentTheme()
 	selKey := lipglossColorBGKey(th.SelectionBG)
@@ -541,17 +558,17 @@ func TestSelectionBand_SearchHitPrecedence(t *testing.T) {
 	m = commitSearch(m, "HITHERE")
 	require.Equal(t, 1, m.logCursorIdx)
 
-	frame := m.View()
+	frame := m.View().Content
 	assertFrameContract(t, m)
 	assertViewportRowBG(t, frame, m, m.logCursorIdx, selKey, hitKey)
 
 	// At least one cell on the band carries SearchHitBG.
 	ox, oy := m.viewportOrigin()
 	rows := scanFrameCellBGs(frame)
-	frameRow := rows[oy+(m.logCursorIdx-m.viewport.YOffset)]
+	frameRow := rows[oy+(m.logCursorIdx-m.viewport.YOffset())]
 	hitCount := 0
 	selCount := 0
-	for col := ox; col < ox+m.viewport.Width; col++ {
+	for col := ox; col < ox+m.viewport.Width(); col++ {
 		switch frameRow[col].BG {
 		case hitKey:
 			hitCount++
@@ -564,7 +581,6 @@ func TestSelectionBand_SearchHitPrecedence(t *testing.T) {
 }
 
 func TestSelectionBand_RequestsCursorRow(t *testing.T) {
-	pinTrueColorProfile(t)
 	withTestTheme(t, "tokyo-night")
 	th := CurrentTheme()
 	selKey := lipglossColorBGKey(th.SelectionBG)
@@ -590,7 +606,7 @@ func TestSelectionBand_RequestsCursorRow(t *testing.T) {
 	require.Equal(t, 1, m.cursorIdx)
 	require.True(t, m.inSelectionBand(1))
 
-	frame := m.View()
+	frame := m.View().Content
 	assertFrameContract(t, m)
 	assertViewportRowBG(t, frame, m, 1, selKey, "")
 	assert.Contains(t, m.viewport.View(), "❯")
@@ -599,7 +615,6 @@ func TestSelectionBand_RequestsCursorRow(t *testing.T) {
 func TestLegacy_SelectionBandDisabled(t *testing.T) {
 	// C5 byte-identity: legacy keeps marker-only cursor rendering — no
 	// SelectionBG band on cursor rows (FullFill=false).
-	pinTrueColorProfile(t)
 	withTestTheme(t, "legacy")
 	th := CurrentTheme()
 	require.False(t, th.FullFill)
@@ -611,11 +626,11 @@ func TestLegacy_SelectionBandDisabled(t *testing.T) {
 	require.Equal(t, 1, m.logCursorIdx)
 	assert.False(t, m.inSelectionBand(m.logCursorIdx), "legacy must not activate the band")
 
-	frame := m.View()
+	frame := m.View().Content
 	ox, oy := m.viewportOrigin()
 	rows := scanFrameCellBGs(frame)
-	frameRow := rows[oy+(m.logCursorIdx-m.viewport.YOffset)]
-	for col := ox; col < ox+m.viewport.Width; col++ {
+	frameRow := rows[oy+(m.logCursorIdx-m.viewport.YOffset())]
+	for col := ox; col < ox+m.viewport.Width(); col++ {
 		assert.NotEqual(t, selKey, frameRow[col].BG,
 			"legacy cursor row must not paint SelectionBG at c%d", col)
 	}

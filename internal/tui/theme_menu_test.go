@@ -5,9 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
-	"github.com/muesli/termenv"
+	tea "charm.land/bubbletea/v2"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -16,8 +14,8 @@ import (
 
 func openThemeMenu(m ClientModel) ClientModel {
 	m = clientUpdate(m, keyRune('v'))
-	m = clientUpdate(m, tea.KeyMsg{Type: tea.KeyRight}) // Filter
-	m = clientUpdate(m, tea.KeyMsg{Type: tea.KeyRight}) // Theme
+	m = clientUpdate(m, tea.KeyPressMsg{Code: tea.KeyRight}) // Filter
+	m = clientUpdate(m, tea.KeyPressMsg{Code: tea.KeyRight}) // Theme
 	return m
 }
 
@@ -60,10 +58,6 @@ func TestThemeMenu_ActiveRowMarked(t *testing.T) {
 func TestThemeMenu_ActivatePreset(t *testing.T) {
 	withTestTheme(t, "tokyo-night")
 
-	prevProfile := lipgloss.ColorProfile()
-	lipgloss.SetColorProfile(termenv.ANSI)
-	defer lipgloss.SetColorProfile(prevProfile)
-
 	dir := t.TempDir()
 	withTestSettingsPath(t, filepath.Join(dir, "config.toml"))
 
@@ -79,9 +73,9 @@ func TestThemeMenu_ActivatePreset(t *testing.T) {
 	require.NotEqual(t, "00:00:00 api        hello", styledBefore)
 
 	m = openThemeMenu(m)
-	m = clientUpdate(m, tea.KeyMsg{Type: tea.KeyDown}) // dark
+	m = clientUpdate(m, tea.KeyPressMsg{Code: tea.KeyDown}) // dark
 	require.Equal(t, 1, m.menuHighlight)
-	m = clientUpdate(m, tea.KeyMsg{Type: tea.KeyEnter})
+	m = clientUpdate(m, tea.KeyPressMsg{Code: tea.KeyEnter})
 
 	assert.False(t, m.menuOpen())
 	assert.Equal(t, "dark", CurrentThemeName())
@@ -110,10 +104,10 @@ func TestThemeMenu_ActivateMalformedUserTheme(t *testing.T) {
 
 	brokenIdx := len(presetOrder)
 	for range brokenIdx {
-		m = clientUpdate(m, tea.KeyMsg{Type: tea.KeyDown})
+		m = clientUpdate(m, tea.KeyPressMsg{Code: tea.KeyDown})
 	}
 	require.Equal(t, brokenIdx, m.menuHighlight)
-	m = clientUpdate(m, tea.KeyMsg{Type: tea.KeyEnter})
+	m = clientUpdate(m, tea.KeyPressMsg{Code: tea.KeyEnter})
 
 	assert.Equal(t, "tokyo-night", CurrentThemeName())
 	assert.Contains(t, m.statusFlash.text, "theme: tokyo-night")
@@ -135,7 +129,7 @@ func TestThemeCycleKey_FlashesResolveWarning(t *testing.T) {
 	withTestSettingsPath(t, filepath.Join(dir, "config.toml"))
 
 	m := newTestModel()
-	newModel, cmd := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'t'}})
+	newModel, cmd := m.Update(tea.KeyPressMsg{Code: 't', Text: "t"})
 	require.NotNil(t, cmd)
 	updated := newModel.(ClientModel)
 
@@ -164,11 +158,9 @@ func TestThemeMenu_MouseActivate(t *testing.T) {
 	// Index 2 = light preset.
 	row := hits.dropdown.Rows[2]
 	require.Equal(t, 2, row.Index)
-	m = clientUpdate(m, tea.MouseMsg{
-		X:      row.Rect.X,
-		Y:      row.Rect.Y,
-		Action: tea.MouseActionPress,
-		Button: tea.MouseButtonLeft,
+	m = clientUpdate(m, tea.MouseClickMsg{
+		X: row.Rect.X, Y: row.Rect.Y,
+		Button: tea.MouseLeft,
 	})
 	assert.False(t, m.menuOpen())
 	assert.Equal(t, "light", CurrentThemeName())
@@ -225,7 +217,7 @@ func TestThemeMenu_CacheInvalidationOnOpenPaths(t *testing.T) {
 		assertHas(t, themeLabels(m), "beta", false)
 
 		// Close/reopen refreshes.
-		m = clientUpdate(m, tea.KeyMsg{Type: tea.KeyEscape})
+		m = clientUpdate(m, tea.KeyPressMsg{Code: tea.KeyEscape})
 		require.False(t, m.menuOpen())
 		assert.Nil(t, m.themeMenuNames)
 		m = openThemeMenu(m)
@@ -291,7 +283,7 @@ func TestThemeMenu_CacheInvalidationOnOpenPaths(t *testing.T) {
 		writeUserTheme(t, dir, "zeta")
 		assertHas(t, themeLabels(m), "zeta", false)
 
-		m = clientUpdate(m, tea.KeyMsg{Type: tea.KeyEscape})
+		m = clientUpdate(m, tea.KeyPressMsg{Code: tea.KeyEscape})
 		require.False(t, m.menuOpen())
 		m = openThemeMenu(m)
 		assertHas(t, themeLabels(m), "zeta", true)

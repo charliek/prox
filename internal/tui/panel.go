@@ -3,7 +3,7 @@ package tui
 import (
 	"strings"
 
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -108,7 +108,7 @@ func (b *BaseModel) renderPanelBottom(width int) string {
 }
 
 // wrapPanelContentRow wraps one viewport content line with left/right borders.
-// line must already be display-width == viewport.Width.
+// line must already be display-width == viewport.Width().
 func wrapPanelContentRow(line string) string {
 	br := lipgloss.RoundedBorder()
 	return styles.Panel.Render(br.Left) + line + styles.Panel.Render(br.Right)

@@ -2,47 +2,50 @@ package tui
 
 import (
 	"fmt"
+	"image/color"
 	"os"
 	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
 
+	"charm.land/lipgloss/v2"
 	"github.com/BurntSushi/toml"
-	"github.com/charmbracelet/lipgloss"
 )
 
 // Theme holds every semantic colour the TUI renderer uses. Presets and user
 // TOML files fill this wholesale; styles.go derives lipgloss styles from it.
-// Values are lipgloss.Color so a slot may be an RGB hex ("#1a1b26") or an
-// ANSI-256 index ("10") — the legacy preset uses the latter.
+// Values are color.Color built by lipgloss.Color, so a slot may be an RGB hex
+// ("#1a1b26" → color.RGBA) or an ANSI index ("10" → ansi.BasicColor /
+// IndexedColor) — the legacy preset uses the latter, which keeps it on the
+// terminal's own palette. A nil slot is unset.
 type Theme struct {
 	// Chrome
-	BG, FG, Dim              lipgloss.Color
-	Border, BorderFocused    lipgloss.Color
-	Title                    lipgloss.Color
-	HeaderBG, HeaderFG       lipgloss.Color
-	FooterBG, FooterFG       lipgloss.Color
-	FooterKey                lipgloss.Color
-	SelectionBG, SelectionFG lipgloss.Color
-	Cursor                   lipgloss.Color
+	BG, FG, Dim              color.Color
+	Border, BorderFocused    color.Color
+	Title                    color.Color
+	HeaderBG, HeaderFG       color.Color
+	FooterBG, FooterFG       color.Color
+	FooterKey                color.Color
+	SelectionBG, SelectionFG color.Color
+	Cursor                   color.Color
 
 	// Feedback — process states map here (running→OK, starting/stopping→Warn,
 	// crashed/blocked→Err, waiting→Waiting, stopped/completed→Dim). Health
 	// dots reuse OK/Err.
-	OK, Warn, Err, Waiting lipgloss.Color
+	OK, Warn, Err, Waiting color.Color
 
 	// HTTP — HTTPInFlight reuses Dim (no separate slot).
-	HTTPSuccess, HTTPRedirect, HTTPWarning, HTTPError lipgloss.Color
+	HTTPSuccess, HTTPRedirect, HTTPWarning, HTTPError color.Color
 
 	// Logs / JSON / search / stderr badge
-	LogError, LogWarn, LogInfo, LogDebug      lipgloss.Color
-	JSONKey, JSONString, JSONNumber, JSONBool lipgloss.Color
-	SearchHitBG, SearchHitFG                  lipgloss.Color
-	ErrBadgeFG, ErrBadgeBG                    lipgloss.Color
+	LogError, LogWarn, LogInfo, LogDebug      color.Color
+	JSONKey, JSONString, JSONNumber, JSONBool color.Color
+	SearchHitBG, SearchHitFG                  color.Color
+	ErrBadgeFG, ErrBadgeBG                    color.Color
 
 	// ProcPalette cycles process-name colours (9 entries in every preset).
-	ProcPalette []lipgloss.Color
+	ProcPalette []color.Color
 
 	// FullFill asks buildStyleSet to put a background on every style and to
 	// expose styles.Base for raw segments/padding (plan 023 B1). legacy keeps
@@ -68,8 +71,8 @@ func defaultThemesDir() string {
 	return filepath.Join(home, ".prox", "tui", "themes")
 }
 
-func rgb(r, g, b uint8) lipgloss.Color {
-	return lipgloss.Color(fmt.Sprintf("#%02x%02x%02x", r, g, b))
+func rgb(r, g, b uint8) color.Color {
+	return color.RGBA{R: r, G: g, B: b, A: 0xff}
 }
 
 // normalize folds a theme name the way strix does: lowercase, `_` → `-`.
@@ -231,42 +234,42 @@ func CycleTheme(current string) (string, *Theme) {
 // paletteSpec holds the per-preset hues and chrome anchors; deriveTheme()
 // fills the remaining Theme slots from shared formulas.
 type paletteSpec struct {
-	bg, fg, dim                   lipgloss.Color
-	border, headerBG, selectionBG lipgloss.Color
-	accent                        lipgloss.Color // BorderFocused, Title, FooterKey
+	bg, fg, dim                   color.Color
+	border, headerBG, selectionBG color.Color
+	accent                        color.Color // BorderFocused, Title, FooterKey
 
-	// Optional overrides (empty → derived; see deriveTheme).
-	headerFG   lipgloss.Color
-	errBadgeFG lipgloss.Color
-	logInfo    lipgloss.Color
-	procFirst  lipgloss.Color
-	procFifth  lipgloss.Color
+	// Optional overrides (nil → derived; see deriveTheme).
+	headerFG   color.Color
+	errBadgeFG color.Color
+	logInfo    color.Color
+	procFirst  color.Color
+	procFifth  color.Color
 
-	ok, warn, waiting, err lipgloss.Color
-	cyan, purple           lipgloss.Color
+	ok, warn, waiting, err color.Color
+	cyan, purple           color.Color
 
-	procExtra [2]lipgloss.Color
+	procExtra [2]color.Color
 }
 
 func deriveTheme(p paletteSpec) *Theme {
 	headerFG := p.headerFG
-	if headerFG == "" {
+	if headerFG == nil {
 		headerFG = p.fg
 	}
 	errBadgeFG := p.errBadgeFG
-	if errBadgeFG == "" {
+	if errBadgeFG == nil {
 		errBadgeFG = headerFG
 	}
 	logInfo := p.logInfo
-	if logInfo == "" {
+	if logInfo == nil {
 		logInfo = p.accent
 	}
 	procFirst := p.procFirst
-	if procFirst == "" {
+	if procFirst == nil {
 		procFirst = p.accent
 	}
 	procFifth := p.procFifth
-	if procFifth == "" {
+	if procFifth == nil {
 		procFifth = p.cyan
 	}
 	return &Theme{
@@ -282,7 +285,7 @@ func deriveTheme(p paletteSpec) *Theme {
 		JSONKey: p.purple, JSONString: p.ok, JSONNumber: p.waiting, JSONBool: p.cyan,
 		SearchHitBG: p.warn, SearchHitFG: p.bg,
 		ErrBadgeFG: errBadgeFG, ErrBadgeBG: p.err,
-		ProcPalette: []lipgloss.Color{
+		ProcPalette: []color.Color{
 			procFirst, p.ok, p.waiting, p.purple, procFifth, p.err,
 			p.procExtra[0], p.procExtra[1], headerFG,
 		},
@@ -298,7 +301,7 @@ func tokyoNightTheme() *Theme {
 		headerFG: rgb(192, 202, 245),
 		ok:       rgb(158, 206, 106), warn: rgb(230, 194, 72), waiting: rgb(224, 175, 104),
 		err: rgb(247, 118, 142), cyan: rgb(125, 207, 255), purple: rgb(187, 154, 247),
-		procExtra: [2]lipgloss.Color{
+		procExtra: [2]color.Color{
 			rgb(115, 218, 202), rgb(255, 158, 100),
 		},
 	})
@@ -312,7 +315,7 @@ func darkTheme() *Theme {
 		headerFG: rgb(228, 228, 228),
 		ok:       rgb(135, 175, 95), warn: rgb(230, 200, 80), waiting: rgb(215, 175, 95),
 		err: rgb(215, 95, 95), cyan: rgb(95, 175, 215), purple: rgb(175, 135, 215),
-		procExtra: [2]lipgloss.Color{
+		procExtra: [2]color.Color{
 			rgb(95, 215, 175), rgb(215, 135, 95),
 		},
 	})
@@ -326,7 +329,7 @@ func lightTheme() *Theme {
 		errBadgeFG: rgb(250, 250, 250),
 		ok:         rgb(80, 161, 79), warn: rgb(200, 150, 20), waiting: rgb(193, 132, 1),
 		err: rgb(228, 86, 73), cyan: rgb(1, 132, 188), purple: rgb(166, 38, 164),
-		procExtra: [2]lipgloss.Color{
+		procExtra: [2]color.Color{
 			rgb(8, 151, 156), rgb(210, 105, 30),
 		},
 	})
@@ -339,7 +342,7 @@ func catppuccinTheme() *Theme {
 		accent: rgb(137, 180, 250),
 		ok:     rgb(166, 227, 161), warn: rgb(249, 226, 175), waiting: rgb(245, 194, 131),
 		err: rgb(243, 139, 168), cyan: rgb(137, 220, 235), purple: rgb(203, 166, 247),
-		procExtra: [2]lipgloss.Color{
+		procExtra: [2]color.Color{
 			rgb(148, 226, 213), rgb(250, 179, 135),
 		},
 	})
@@ -355,7 +358,7 @@ func gruvboxTheme() *Theme {
 		logInfo: aqua, procFirst: aqua, procFifth: green,
 		ok: rgb(184, 187, 38), warn: rgb(250, 189, 47), waiting: rgb(254, 128, 25),
 		err: rgb(251, 73, 52), cyan: aqua, purple: rgb(211, 134, 155),
-		procExtra: [2]lipgloss.Color{
+		procExtra: [2]color.Color{
 			rgb(69, 133, 136), rgb(214, 93, 14),
 		},
 	})
@@ -385,7 +388,7 @@ func legacyTheme() *Theme {
 		JSONNumber: lipgloss.Color("11"), JSONBool: lipgloss.Color("12"),
 		SearchHitBG: lipgloss.Color("11"), SearchHitFG: lipgloss.Color("0"),
 		ErrBadgeFG: lipgloss.Color("15"), ErrBadgeBG: lipgloss.Color("9"),
-		ProcPalette: []lipgloss.Color{
+		ProcPalette: []color.Color{
 			lipgloss.Color("14"),
 			lipgloss.Color("13"),
 			lipgloss.Color("12"),
@@ -439,7 +442,7 @@ func themeFromTOML(text string) (theme *Theme, warnings []string, ok bool) {
 	}
 
 	if file.Palette != nil {
-		var palette []lipgloss.Color
+		var palette []color.Color
 		for i, hex := range file.Palette {
 			c, perr := parseHexColor(hex)
 			if perr != "" {
@@ -455,20 +458,20 @@ func themeFromTOML(text string) (theme *Theme, warnings []string, ok bool) {
 	return base, warnings, true
 }
 
-func parseHexColor(value string) (lipgloss.Color, string) {
+func parseHexColor(value string) (color.Color, string) {
 	hex := strings.TrimPrefix(strings.TrimSpace(value), "#")
 	if len(hex) != 6 {
-		return "", fmt.Sprintf("invalid colour %q; ignored", value)
+		return nil, fmt.Sprintf("invalid colour %q; ignored", value)
 	}
 	n, err := strconv.ParseUint(hex, 16, 32)
 	if err != nil {
-		return "", fmt.Sprintf("invalid colour %q; ignored", value)
+		return nil, fmt.Sprintf("invalid colour %q; ignored", value)
 	}
 	return rgb(uint8(n>>16), uint8(n>>8), uint8(n)), ""
 }
 
 // colorSlot returns a pointer to the Theme field named by snake_case key.
-func colorSlot(t *Theme, key string) *lipgloss.Color {
+func colorSlot(t *Theme, key string) *color.Color {
 	switch key {
 	case "bg":
 		return &t.BG

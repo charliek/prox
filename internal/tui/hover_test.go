@@ -4,24 +4,22 @@ import (
 	"testing"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
 func motionAt(x, y int) tea.MouseMsg {
-	return tea.MouseMsg{
+	return tea.MouseMotionMsg{
 		X: x, Y: y,
-		Action: tea.MouseActionMotion,
-		Button: tea.MouseButtonNone,
+		Button: tea.MouseNone,
 	}
 }
 
 func dragAt(x, y int) tea.MouseMsg {
-	return tea.MouseMsg{
+	return tea.MouseMotionMsg{
 		X: x, Y: y,
-		Action: tea.MouseActionMotion,
-		Button: tea.MouseButtonLeft,
+		Button: tea.MouseLeft,
 	}
 }
 
@@ -140,7 +138,7 @@ func TestHover_GateIdenticalMotionNoChange(t *testing.T) {
 
 	// Repeat motion over the highlighted row: consumed but zero state change.
 	for range 2 {
-		consumed := m.handleMenuMotion(motionAt(row.Rect.X, row.Rect.Y))
+		consumed := m.handleMenuMotion(evOf(motionAt(row.Rect.X, row.Rect.Y)))
 		assert.True(t, consumed, "hover over open dropdown is consumed")
 	}
 	assert.Equal(t, int(MenuView), m.openMenu)
@@ -148,7 +146,7 @@ func TestHover_GateIdenticalMotionNoChange(t *testing.T) {
 	assert.Equal(t, 0, m.menuWindow)
 
 	// Motion outside menu chrome is not consumed (falls through harmlessly).
-	assert.False(t, m.handleMenuMotion(motionAt(10, 15)))
+	assert.False(t, m.handleMenuMotion(evOf(motionAt(10, 15))))
 }
 
 func TestHover_StaleDropdownRectsRejected(t *testing.T) {
@@ -172,7 +170,7 @@ func TestHover_StaleDropdownRectsRejected(t *testing.T) {
 	hlAfterSlide := m.menuHighlight
 
 	// Motion inside the STALE View dropdown rect: consumed, no row applied.
-	consumed := m.handleMenuMotion(motionAt(row.Rect.X, row.Rect.Y))
+	consumed := m.handleMenuMotion(evOf(motionAt(row.Rect.X, row.Rect.Y)))
 	assert.True(t, consumed, "stale dropdown bounds still consume hover")
 	assert.Equal(t, int(MenuFilter), m.openMenu)
 	assert.Equal(t, hlAfterSlide, m.menuHighlight, "stale row must not set highlight")
@@ -252,7 +250,7 @@ func TestHover_TrackerHygieneHelpEnterExit(t *testing.T) {
 	assert.Equal(t, ModeHelp, m.mode)
 	assert.Equal(t, -1, m.lastRequestClickIdx)
 
-	m = clientUpdate(m, tea.KeyMsg{Type: tea.KeyEsc})
+	m = clientUpdate(m, tea.KeyPressMsg{Code: tea.KeyEscape})
 	assert.Equal(t, ModeNormal, m.mode)
 	assert.Equal(t, -1, m.lastRequestClickIdx)
 }
@@ -291,4 +289,14 @@ func TestHover_TextInputModeMotionDoesNotBlur(t *testing.T) {
 	m = clientUpdate(m, motionAt(cell.Rect.X, cell.Rect.Y))
 	assert.Equal(t, ModeStringFilter, m.mode)
 	assert.False(t, m.menuOpen())
+}
+
+// evOf folds a v2 mouse message into the TUI's mouseEvent, for tests that call
+// a handler directly instead of going through Update.
+func evOf(msg tea.MouseMsg) mouseEvent {
+	ev, ok := toMouseEvent(msg)
+	if !ok {
+		panic("evOf: unknown mouse message type")
+	}
+	return ev
 }

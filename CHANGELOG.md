@@ -44,6 +44,17 @@ All notable changes to this project will be documented in this file.
   registration — it can deregister it, read its captured requests, or take
   over its tunnel.
 
+### Changed
+
+- **The TUI runs on Charm v2** (plan 032): Bubble Tea
+  `charm.land/bubbletea/v2`, Bubbles `charm.land/bubbles/v2` and Lip Gloss
+  `charm.land/lipgloss/v2` replace the deprecated `github.com/charmbracelet`
+  v1 modules. The screen, keys, mouse, menus, help modal and themes behave
+  as before; the visible differences are small: the filter/search text
+  cursor no longer blinks, and the mouse-pointer shape (OSC 22) is now sent
+  as its own escape instead of riding inside the frame, which Bubble Tea
+  v2's cell renderer would drop.
+
 ## v0.4.0
 
 The first-impression release. Foreground `prox up` now opens the TUI by
