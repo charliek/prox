@@ -347,24 +347,13 @@ func (m *ClientModel) noteProcessesStreamHealth(msg StreamStatusMsg) {
 	}
 }
 
-// Update handles messages, then emits an OSC 22 pointer-shape change when the
-// hover state calls for one.
-//
-// The shape escape travels as a tea.Raw command rather than inside the frame:
-// Bubble Tea v2's cell renderer parses View content into cells and does not
-// pass an unknown OSC through, so a sequence embedded in the frame would
-// never reach the terminal. The shape is judged against the hit rects of the
-// frame currently on screen (recorded by the last render), which is what the
-// pointer is actually over.
+// Update handles messages.
 func (m ClientModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	next, cmd := m.update(msg)
-	if seq := next.mustPointerShape().takeSequence(next.desiredCursorShape()); seq != "" {
-		cmd = tea.Batch(cmd, tea.Raw(seq))
-	}
-	return next, cmd
+	return m.update(msg)
 }
 
-// update is the message dispatch behind Update.
+// update is the message dispatch behind Update. It returns the concrete
+// ClientModel so handlers and tests need no type assertion.
 func (m ClientModel) update(msg tea.Msg) (ClientModel, tea.Cmd) {
 	var cmd tea.Cmd
 	var cmds []tea.Cmd
@@ -381,13 +370,16 @@ func (m ClientModel) update(msg tea.Msg) (ClientModel, tea.Cmd) {
 		if m.menuOpen() {
 			return m, nil
 		}
+		// The helpers mutate m: run them before m is copied into the return
+		// values (Go leaves that order unspecified — see handleKey).
+		var cmd tea.Cmd
 		switch m.mode {
 		case ModeSearch:
-			return m, m.applySearchInput(msg)
+			cmd = m.applySearchInput(msg)
 		case ModeStringFilter:
-			return m, m.applyStringFilterInput(msg)
+			cmd = m.applyStringFilterInput(msg)
 		}
-		return m, nil
+		return m, cmd
 
 	case tea.MouseMsg:
 		ev, ok := toMouseEvent(msg)
@@ -582,7 +574,8 @@ func (m ClientModel) handleKey(msg tea.KeyPressMsg) (ClientModel, tea.Cmd) {
 
 	// 1. Open-menu capture: every key consumed, never re-dispatched.
 	if m.menuOpen() {
-		return m, m.handleMenuKey(msg)
+		cmd := m.handleMenuKey(msg) // mutates m: evaluate before the return copy
+		return m, cmd
 	}
 
 	// 2. Mode-specific keys (textinput / help).
@@ -619,7 +612,8 @@ func (m ClientModel) handleKey(msg tea.KeyPressMsg) (ClientModel, tea.Cmd) {
 		if m.viewMode == ViewModeRequests {
 			requestID := m.getSelectedRequest()
 			if requestID != "" {
-				return m, m.beginRequestDetail(requestID)
+				cmd := m.beginRequestDetail(requestID) // mutates m: evaluate first
+				return m, cmd
 			}
 		}
 		return m, nil
@@ -736,6 +730,9 @@ func clientBodyToBodyData(body *api.CapturedBodyResponse) *BodyData {
 // model so bubbles does not double-scroll wheel events (Codex #5).
 func (m ClientModel) View() tea.View {
 	v := tea.NewView(m.render())
+	// The pointer shape is judged here, after render recorded this frame's
+	// hit rects, so it matches what is now on screen (plan 023 C17).
+	m.offerPointerShape()
 	v.AltScreen = true
 	v.MouseMode = tea.MouseModeAllMotion
 	return v

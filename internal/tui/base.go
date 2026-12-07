@@ -332,7 +332,7 @@ func newBaseModel(helpConfig HelpConfig) BaseModel {
 		hoveredMenuCell:     -1,
 		hits:                &hitRegistry{},
 		helpMemo:            &helpMemoCache{},
-		pointerShape:        &pointerShapeCache{},
+		pointerShape:        newPointerShapeCache(),
 		lastMouseX:          -1,
 		lastMouseY:          -1,
 	}

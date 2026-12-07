@@ -745,26 +745,6 @@ func runCmdWithin(t *testing.T, cmd tea.Cmd) tea.Msg {
 	}
 }
 
-// runCmdMsgs runs cmd like runCmdWithin and flattens a tea.BatchMsg into the
-// messages of the commands inside it. Update may batch an OSC 22 pointer-shape
-// tea.Raw alongside its real command, so assertions about "the" command look
-// through the batch.
-func runCmdMsgs(t *testing.T, cmd tea.Cmd) []tea.Msg {
-	t.Helper()
-	msg := runCmdWithin(t, cmd)
-	batch, ok := msg.(tea.BatchMsg)
-	if !ok {
-		return []tea.Msg{msg}
-	}
-	var out []tea.Msg
-	for _, c := range batch {
-		if c != nil {
-			out = append(out, runCmdMsgs(t, c)...)
-		}
-	}
-	return out
-}
-
 // TestClientModel_InitWithoutShutdownChReturnsNil pins the attach shape: no
 // external shutdown channel means Init has nothing at all to do, exactly as
 // before ClientOptions existed (and see TestClientModel_NeverPollsProcesses for
@@ -791,7 +771,7 @@ func TestClientModel_ExternalShutdownQuits(t *testing.T) {
 	assert.Equal(t, ExternalShutdownMsg{}, runCmdWithin(t, cmd))
 
 	_, quitCmd := m.Update(ExternalShutdownMsg{})
-	assert.Contains(t, runCmdMsgs(t, quitCmd), tea.Msg(tea.QuitMsg{}),
+	assert.Equal(t, tea.QuitMsg{}, runCmdWithin(t, quitCmd),
 		"an external shutdown leaves through the same quit as q/Ctrl-C")
 }
 

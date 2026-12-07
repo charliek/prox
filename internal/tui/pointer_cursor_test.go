@@ -1,7 +1,9 @@
 package tui
 
 import (
+	"context"
 	"testing"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
@@ -20,24 +22,18 @@ func TestOSC22_StringWidthZero(t *testing.T) {
 // osc22Prefix opens every OSC 22 pointer-shape sequence.
 const osc22Prefix = "\x1b]22;"
 
-// rawSeqs runs cmd and returns the payloads of the tea.RawMsg values it
-// produces (looking through a tea.BatchMsg).
-func rawSeqs(t *testing.T, cmd tea.Cmd) []string {
-	t.Helper()
-	if cmd == nil {
+// drainPointer returns the sequence View offered since the last drain, if any.
+func drainPointer(m ClientModel) []string {
+	select {
+	case seq := <-m.mustPointerShape().out:
+		return []string{seq}
+	default:
 		return nil
 	}
-	var out []string
-	for _, msg := range runCmdMsgs(t, cmd) {
-		if raw, ok := msg.(tea.RawMsg); ok {
-			out = append(out, raw.Msg.(string))
-		}
-	}
-	return out
 }
 
-// TestPointerShape_EmitOnlyOnChange pins that OSC 22 travels as a tea.Raw
-// command from Update — never inside the frame, which Bubble Tea v2's cell
+// TestPointerShape_EmitOnlyOnChange pins that OSC 22 leaves View through the
+// pointer outbox — never inside the frame, which Bubble Tea v2's cell
 // renderer would not pass through — and only when the shape changes.
 func TestPointerShape_EmitOnlyOnChange(t *testing.T) {
 	m := newTestModel()
@@ -46,30 +42,29 @@ func TestPointerShape_EmitOnlyOnChange(t *testing.T) {
 		Process: "web", Line: "hello",
 	}))
 	cache := m.mustPointerShape()
-	// The first Update already resolved the unset shape to default.
-	require.Equal(t, cursorShapeDefault, cache.current)
 	cache.record = true
-	_ = m.View() // record hit rects for the frame "on screen"
+
+	frame := m.View().Content
+	assert.NotContains(t, frame, osc22Prefix)
+	// First frame with no mouse position resolves the unset shape to default.
+	assert.Equal(t, []string{osc22Default}, drainPointer(m))
 	hits := m.mustHits()
 	require.NotEmpty(t, hits.menuCells)
 	cell := hits.menuCells[0]
 
 	step := func(msg tea.Msg) []string {
 		t.Helper()
-		next, cmd := m.Update(msg)
-		m = next.(ClientModel)
+		m = clientUpdate(m, msg)
 		frame := m.View().Content
 		assert.NotContains(t, frame, osc22Prefix, "OSC 22 must never ride in the frame")
-		return rawSeqs(t, cmd)
+		return drainPointer(m)
 	}
 
-	// First explicit hover emits pointer once, as a Raw command.
+	// First explicit hover emits pointer once.
 	assert.Equal(t, []string{osc22Pointer}, step(motionAt(cell.Rect.X, cell.Rect.Y)))
-	require.Len(t, cache.emissions, 1)
 
 	// Repeated hover over the same target: no new emission.
 	assert.Empty(t, step(motionAt(cell.Rect.X+1, cell.Rect.Y)), "still pointer — dedup")
-	assert.Len(t, cache.emissions, 1)
 
 	// Leave menu bar → default once.
 	assert.Equal(t, []string{osc22Default}, step(motionAt(40, 15)))
@@ -79,7 +74,88 @@ func TestPointerShape_EmitOnlyOnChange(t *testing.T) {
 
 	// Re-enter menu cell → pointer again.
 	assert.Equal(t, []string{osc22Pointer}, step(motionAt(cell.Rect.X, cell.Rect.Y)))
-	assert.Equal(t, []string{osc22Pointer, osc22Default, osc22Pointer}, cache.emissions)
+	assert.Equal(t, []string{osc22Default, osc22Pointer, osc22Default, osc22Pointer}, cache.emissions)
+}
+
+// TestPointerShape_JudgedAgainstNewFrame pins that the shape is chosen from
+// the frame View just rendered, not the previous one: a key that opens a
+// dropdown under a resting pointer turns it into a hand at once, with no
+// further mouse message (CodeRabbit, PR #127).
+func TestPointerShape_JudgedAgainstNewFrame(t *testing.T) {
+	m := newTestModel()
+	m = clientUpdate(m, tea.WindowSizeMsg{Width: 80, Height: 24})
+
+	// Learn where the View dropdown's activatable rows land, then close it.
+	m = clientUpdate(m, keyRune('v'))
+	_ = m.View()
+	var row menuRowHit
+	found := false
+	for _, r := range m.mustHits().dropdown.Rows {
+		if r.Index >= 0 {
+			row, found = r, true
+			break
+		}
+	}
+	require.True(t, found)
+	m = clientUpdate(m, tea.KeyPressMsg{Code: tea.KeyEscape})
+	require.False(t, m.menuOpen())
+
+	// Rest the pointer there while the menu is closed: plain content.
+	m = clientUpdate(m, motionAt(row.Rect.X, row.Rect.Y))
+	_ = m.View()
+	drainPointer(m)
+	require.Equal(t, cursorShapeDefault, m.mustPointerShape().current)
+
+	// Open the menu by key; the very next frame must switch to the hand.
+	m = clientUpdate(m, keyRune('v'))
+	_ = m.View()
+	assert.Equal(t, []string{osc22Pointer}, drainPointer(m))
+}
+
+// TestPointerShape_OfferKeepsNewest pins the outbox's newest-wins contract:
+// a superseded shape still waiting for the pump is dropped, so the terminal
+// always ends on the shape the cache records.
+func TestPointerShape_OfferKeepsNewest(t *testing.T) {
+	c := newPointerShapeCache()
+	c.offer(osc22Pointer)
+	c.offer(osc22Default)
+	assert.Equal(t, osc22Default, <-c.out)
+	select {
+	case seq := <-c.out:
+		t.Fatalf("stale sequence %q left in the outbox", seq)
+	default:
+	}
+}
+
+// TestPumpPointerShapes_ForwardsInOrderAndStops pins that the single pump
+// goroutine delivers sequences as tea.RawMsg in offer order and exits on
+// cancel.
+func TestPumpPointerShapes_ForwardsInOrderAndStops(t *testing.T) {
+	c := newPointerShapeCache()
+	ctx, cancel := context.WithCancel(context.Background())
+	got := make(chan tea.Msg)
+	done := make(chan struct{})
+	go func() {
+		pumpPointerShapes(ctx, c, func(msg tea.Msg) { got <- msg })
+		close(done)
+	}()
+
+	for _, seq := range []string{osc22Pointer, osc22Default, osc22Pointer} {
+		c.offer(seq)
+		select {
+		case msg := <-got:
+			assert.Equal(t, tea.RawMsg{Msg: seq}, msg)
+		case <-time.After(2 * time.Second):
+			t.Fatal("pump did not forward the sequence")
+		}
+	}
+
+	cancel()
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("pump did not stop on cancel")
+	}
 }
 
 func TestPointerShape_DropdownActivatableOnly(t *testing.T) {

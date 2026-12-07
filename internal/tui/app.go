@@ -115,6 +115,7 @@ func RunClient(client TUIClient, opts ClientOptions) error {
 	ctx, cancel := context.WithCancel(context.Background())
 
 	go runClientStreams(ctx, client, p.Send)
+	go pumpPointerShapes(ctx, model.mustPointerShape(), p.Send)
 
 	// Restore the terminal pointer on every exit path (plan 023 C17). The app
 	// binds no suspend key; if one is added later, reset/restore should join it.

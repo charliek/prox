@@ -8,7 +8,7 @@ func newTestBaseModel() *BaseModel {
 	return &BaseModel{
 		hits:         &hitRegistry{},
 		helpMemo:     &helpMemoCache{},
-		pointerShape: &pointerShapeCache{},
+		pointerShape: newPointerShapeCache(),
 		lastMouseX:   -1,
 		lastMouseY:   -1,
 	}
