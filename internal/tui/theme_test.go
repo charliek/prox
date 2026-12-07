@@ -1,11 +1,12 @@
 package tui
 
 import (
+	"image/color"
 	"os"
 	"path/filepath"
 	"testing"
 
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/lipgloss/v2"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -51,11 +52,11 @@ func TestPresetInvariants(t *testing.T) {
 			assert.NotEqual(t, th.SearchHitBG, th.SearchHitFG)
 
 			for _, slot := range allColorSlots(th) {
-				assert.NotEmpty(t, string(slot.color), "slot %s must be non-empty", slot.name)
+				assert.NotNil(t, slot.color, "slot %s must be set", slot.name)
 			}
 			assert.NotEmpty(t, th.ProcPalette, "ProcPalette must be non-empty")
 			for i, c := range th.ProcPalette {
-				assert.NotEmpty(t, string(c), "ProcPalette[%d] must be non-empty", i)
+				assert.NotNil(t, c, "ProcPalette[%d] must be set", i)
 			}
 		})
 	}
@@ -63,7 +64,7 @@ func TestPresetInvariants(t *testing.T) {
 
 type namedColor struct {
 	name  string
-	color lipgloss.Color
+	color color.Color
 }
 
 func allColorSlots(th *Theme) []namedColor {
@@ -218,11 +219,11 @@ func TestCycleTheme_Wraps(t *testing.T) {
 // Theme-mutating: must not call t.Parallel.
 func TestSetTheme_RebuildsStyles(t *testing.T) {
 	withTestTheme(t, "legacy")
-	legacyOK := colorStr(styles.Running.GetForeground())
-	assert.Equal(t, "10", legacyOK)
+	legacyOK := styles.Running.GetForeground()
+	assert.Equal(t, lipgloss.Color("10"), legacyOK)
 
 	withTestTheme(t, "tokyo-night")
-	assert.NotEqual(t, legacyOK, colorStr(styles.Running.GetForeground()))
+	assert.NotEqual(t, legacyOK, styles.Running.GetForeground())
 	assert.Equal(t, "tokyo-night", CurrentThemeName())
 }
 
@@ -230,6 +231,6 @@ func TestDirectBaseModel_StylesNonNil(t *testing.T) {
 	// Package init installed tokyo-night; constructing via newTestBaseModel
 	// must not see nil/zero styles (panel S5).
 	_ = newTestBaseModel()
-	assert.NotEmpty(t, colorStr(styles.Running.GetForeground()))
+	assert.NotEqual(t, lipgloss.NoColor{}, styles.Running.GetForeground(), "Running must carry a foreground")
 	assert.NotEmpty(t, styles.ProcessColors)
 }

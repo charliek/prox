@@ -1,12 +1,15 @@
 package tui
 
 import (
+	"regexp"
+
 	"encoding/base64"
 	"strings"
 	"testing"
 
-	"github.com/charmbracelet/lipgloss"
-	"github.com/muesli/termenv"
+	"github.com/charmbracelet/x/ansi"
+
+	"charm.land/lipgloss/v2"
 	"github.com/stretchr/testify/assert"
 
 	"github.com/charliek/prox/internal/domain"
@@ -15,9 +18,15 @@ import (
 // joinBody renders a body section and joins the lines into one string so
 // tests can use assert.Contains and sidestep the ANSI styling that wraps
 // header lines.
+// sgrSequence matches one SGR escape (ESC [ params m) — the only escape the
+// renderer's styling emits.
+var sgrSequence = regexp.MustCompile(`\x1b\[[0-9;:]*m`)
+
+// joinBody returns the section's text with styling removed: lipgloss v2
+// always emits SGR, and these tests assert on content, not colour.
 func joinBody(t *testing.T, title string, b *BodyData) string {
 	t.Helper()
-	return strings.Join(renderBodySection(title, b), "\n")
+	return ansi.Strip(strings.Join(renderBodySection(title, b), "\n"))
 }
 
 // TestRenderBodySection_JSONContentType pins that a body whose Content-Type
@@ -149,6 +158,9 @@ func TestRenderBodySection_NonJSONTextUnchanged(t *testing.T) {
 		Data:        "plain text\nline2",
 	}
 	lines := renderBodySection("Request Body", b)
+	for i := range lines {
+		lines[i] = ansi.Strip(lines[i])
+	}
 	assert.Contains(t, lines, "  plain text")
 	assert.Contains(t, lines, "  line2")
 }
@@ -163,8 +175,13 @@ func TestRenderBodyLines_ControlCharsSanitized(t *testing.T) {
 		Data:        "before\x1b]0;evil\x07after",
 	}
 	joined := strings.Join(renderBodyLines(b), "\n")
-	assert.NotContains(t, joined, "\x1b", "raw ESC must not reach the terminal")
+	// The renderer's own styling is SGR (ESC [ … m); every ESC in the output
+	// must start one. ansi.Strip is deliberately NOT used to clean the output
+	// first: it would also remove a smuggled OSC and hide the regression.
+	rest := sgrSequence.ReplaceAllString(joined, "")
+	assert.NotContains(t, rest, "\x1b", "raw ESC must not reach the terminal")
 	assert.NotContains(t, joined, "\x07", "raw BEL must not reach the terminal")
+	joined = rest
 	assert.Contains(t, joined, "before")
 	assert.Contains(t, joined, "after")
 	assert.Contains(t, joined, "�", "control chars replaced with U+FFFD")
@@ -412,9 +429,6 @@ func TestFormatRequestDetail_Completed_NoInFlightNote(t *testing.T) {
 // and unknown/unset render no dot at all — so a process with no healthcheck
 // configured is unaffected.
 func TestProcessPanel_HealthDot(t *testing.T) {
-	prev := lipgloss.ColorProfile()
-	lipgloss.SetColorProfile(termenv.ANSI)
-	defer lipgloss.SetColorProfile(prev)
 
 	t.Run("healthy renders a green dot as a separate segment", func(t *testing.T) {
 		b := newTestBaseModel()

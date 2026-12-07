@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -16,7 +16,6 @@ import (
 // FullFill themes carries a chrome BG (no default-bg holes), and when a right
 // group is present its last glyph sits at the final column.
 func TestFooter_BandFillAndFlushRight(t *testing.T) {
-	pinTrueColorProfile(t)
 	withTestTheme(t, "tokyo-night")
 	th := CurrentTheme()
 	require.True(t, th.FullFill)
@@ -97,7 +96,6 @@ func TestFooter_BandFillAndFlushRight(t *testing.T) {
 
 // TestFooter_PadFlushRightUnit checks padFooterRow inserts mid-pad (not end-pad).
 func TestFooter_PadFlushRightUnit(t *testing.T) {
-	pinTrueColorProfile(t)
 	withTestTheme(t, "tokyo-night")
 
 	left := styles.FooterLabel.Render("LEFT")

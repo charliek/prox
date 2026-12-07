@@ -4,8 +4,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -19,10 +19,10 @@ func TestRelayout_FrameHeightCombos(t *testing.T) {
 				m.settings.MenuBar = menu
 				m.settings.ProcessPanel = panel
 				m = clientUpdate(m, tea.WindowSizeMsg{Width: sz.w, Height: sz.h})
-				frame := m.View()
+				frame := m.View().Content
 				assert.Equal(t, sz.h, lipgloss.Height(frame),
 					"menu=%v panel=%v size=%dx%d chrome=%d vp=%d",
-					menu, panel, sz.w, sz.h, m.chromeHeight(), m.viewport.Height)
+					menu, panel, sz.w, sz.h, m.chromeHeight(), m.viewport.Height())
 			}
 		}
 	}
@@ -35,12 +35,12 @@ func TestRelayout_ToggleCallsRelayout(t *testing.T) {
 	m := newTestModel()
 	m = clientUpdate(m, tea.WindowSizeMsg{Width: 80, Height: 24})
 	require.True(t, m.settings.MenuBar)
-	vpBefore := m.viewport.Height
+	vpBefore := m.viewport.Height()
 
 	m = clientUpdate(m, keyRune('m'))
 	assert.False(t, m.settings.MenuBar)
-	assert.Equal(t, vpBefore+1, m.viewport.Height, "hiding menu bar frees one viewport row")
-	assert.Equal(t, 24, lipgloss.Height(m.View()))
+	assert.Equal(t, vpBefore+1, m.viewport.Height(), "hiding menu bar frees one viewport row")
+	assert.Equal(t, 24, lipgloss.Height(m.View().Content))
 }
 
 func TestMenuBar_TogglePersists(t *testing.T) {
@@ -76,37 +76,37 @@ func TestMenu_OpenCloseNavigation(t *testing.T) {
 	assert.Equal(t, 0, m.menuHighlight, "first selectable row")
 
 	// Down: Requests (1), skip sep (2), Process panel (3), …
-	m = clientUpdate(m, tea.KeyMsg{Type: tea.KeyDown})
+	m = clientUpdate(m, tea.KeyPressMsg{Code: tea.KeyDown})
 	assert.Equal(t, 1, m.menuHighlight)
-	m = clientUpdate(m, tea.KeyMsg{Type: tea.KeyDown})
+	m = clientUpdate(m, tea.KeyPressMsg{Code: tea.KeyDown})
 	assert.Equal(t, 3, m.menuHighlight, "skips separator at idx 2")
-	m = clientUpdate(m, tea.KeyMsg{Type: tea.KeyDown})
+	m = clientUpdate(m, tea.KeyPressMsg{Code: tea.KeyDown})
 	assert.Equal(t, 4, m.menuHighlight, "Timestamps")
-	m = clientUpdate(m, tea.KeyMsg{Type: tea.KeyDown})
+	m = clientUpdate(m, tea.KeyPressMsg{Code: tea.KeyDown})
 	assert.Equal(t, 5, m.menuHighlight, "Wrap lines")
-	m = clientUpdate(m, tea.KeyMsg{Type: tea.KeyDown})
+	m = clientUpdate(m, tea.KeyPressMsg{Code: tea.KeyDown})
 	assert.Equal(t, 6, m.menuHighlight, "Follow")
-	m = clientUpdate(m, tea.KeyMsg{Type: tea.KeyDown})
+	m = clientUpdate(m, tea.KeyPressMsg{Code: tea.KeyDown})
 	assert.Equal(t, 0, m.menuHighlight, "wraps to first selectable")
 
 	// Up wraps the other way.
-	m = clientUpdate(m, tea.KeyMsg{Type: tea.KeyUp})
+	m = clientUpdate(m, tea.KeyPressMsg{Code: tea.KeyUp})
 	assert.Equal(t, 6, m.menuHighlight)
 
 	// Sibling switch: Right → Filter, then Theme, then View.
-	m = clientUpdate(m, tea.KeyMsg{Type: tea.KeyRight})
+	m = clientUpdate(m, tea.KeyPressMsg{Code: tea.KeyRight})
 	assert.Equal(t, int(MenuFilter), m.openMenu)
-	m = clientUpdate(m, tea.KeyMsg{Type: tea.KeyTab})
+	m = clientUpdate(m, tea.KeyPressMsg{Code: tea.KeyTab})
 	assert.Equal(t, int(MenuTheme), m.openMenu)
-	m = clientUpdate(m, tea.KeyMsg{Type: tea.KeyRight})
+	m = clientUpdate(m, tea.KeyPressMsg{Code: tea.KeyRight})
 	assert.Equal(t, int(MenuView), m.openMenu)
 
 	// Left / BackTab go the other way.
-	m = clientUpdate(m, tea.KeyMsg{Type: tea.KeyLeft})
+	m = clientUpdate(m, tea.KeyPressMsg{Code: tea.KeyLeft})
 	assert.Equal(t, int(MenuTheme), m.openMenu)
 
 	// Esc closes, consumed.
-	m = clientUpdate(m, tea.KeyMsg{Type: tea.KeyEscape})
+	m = clientUpdate(m, tea.KeyPressMsg{Code: tea.KeyEscape})
 	assert.False(t, m.menuOpen())
 
 	// Re-open and type an unrelated key: closes, does NOT dispatch (e.g. no quit).
@@ -125,14 +125,14 @@ func TestMenu_ViewRadioAndFollow(t *testing.T) {
 	require.True(t, m.followMode)
 
 	m = clientUpdate(m, keyRune('v'))
-	m = clientUpdate(m, tea.KeyMsg{Type: tea.KeyDown}) // Requests
-	m = clientUpdate(m, tea.KeyMsg{Type: tea.KeyEnter})
+	m = clientUpdate(m, tea.KeyPressMsg{Code: tea.KeyDown}) // Requests
+	m = clientUpdate(m, tea.KeyPressMsg{Code: tea.KeyEnter})
 	assert.False(t, m.menuOpen())
 	assert.Equal(t, ViewModeRequests, m.viewMode)
 
 	m = clientUpdate(m, keyRune('v'))
 	// highlight starts on Logs (idx 0); activate
-	m = clientUpdate(m, tea.KeyMsg{Type: tea.KeyEnter})
+	m = clientUpdate(m, tea.KeyPressMsg{Code: tea.KeyEnter})
 	assert.Equal(t, ViewModeLogs, m.viewMode)
 
 	m = clientUpdate(m, keyRune('v'))
@@ -167,7 +167,7 @@ func TestSetViewMode_DetailTeardown(t *testing.T) {
 	m.viewMode = ViewModeRequestDetail
 	m.selectedRequestID = "xyz"
 	m.requestDetail = &RequestDetailData{ID: "xyz"}
-	m = clientUpdate(m, tea.KeyMsg{Type: tea.KeyEscape})
+	m = clientUpdate(m, tea.KeyPressMsg{Code: tea.KeyEscape})
 	assert.Equal(t, ViewModeRequests, m.viewMode)
 	assert.Empty(t, m.selectedRequestID)
 	assert.Nil(t, m.requestDetail)
@@ -210,11 +210,9 @@ func TestMenu_MouseOpenBlursTextInput(t *testing.T) {
 	m.textInput.SetValue("partial")
 
 	viewHit := m.mustHits().menuCells[0]
-	m = clientUpdate(m, tea.MouseMsg{
-		X:      viewHit.Rect.X,
-		Y:      viewHit.Rect.Y,
-		Action: tea.MouseActionPress,
-		Button: tea.MouseButtonLeft,
+	m = clientUpdate(m, tea.MouseClickMsg{
+		X: viewHit.Rect.X, Y: viewHit.Rect.Y,
+		Button: tea.MouseLeft,
 	})
 	assert.Equal(t, ModeNormal, m.mode, "mouse-open blurs text mode first")
 	assert.True(t, m.menuOpen())
@@ -232,11 +230,9 @@ func TestMenu_MouseClickDropdownActivates(t *testing.T) {
 
 	reqs := hits.dropdown.Rows[1] // Requests
 	require.Equal(t, 1, reqs.Index)
-	m = clientUpdate(m, tea.MouseMsg{
-		X:      reqs.Rect.X,
-		Y:      reqs.Rect.Y,
-		Action: tea.MouseActionPress,
-		Button: tea.MouseButtonLeft,
+	m = clientUpdate(m, tea.MouseClickMsg{
+		X: reqs.Rect.X, Y: reqs.Rect.Y,
+		Button: tea.MouseLeft,
 	})
 	assert.False(t, m.menuOpen())
 	assert.Equal(t, ViewModeRequests, m.viewMode)
@@ -249,10 +245,9 @@ func TestMenu_MouseClickAwayCloses(t *testing.T) {
 	require.True(t, m.menuOpen())
 	_ = m.View()
 
-	m = clientUpdate(m, tea.MouseMsg{
+	m = clientUpdate(m, tea.MouseClickMsg{
 		X: 0, Y: 10,
-		Action: tea.MouseActionPress,
-		Button: tea.MouseButtonLeft,
+		Button: tea.MouseLeft,
 	})
 	assert.False(t, m.menuOpen())
 }

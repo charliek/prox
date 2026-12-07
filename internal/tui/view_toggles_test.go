@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -25,11 +25,11 @@ func TestToggleProcessPanel_KeyPersistsAndRelayouts(t *testing.T) {
 	m := newTestModel()
 	m = clientUpdate(m, tea.WindowSizeMsg{Width: 80, Height: 24})
 	require.True(t, m.settings.ProcessPanel)
-	vpBefore := m.viewport.Height
+	vpBefore := m.viewport.Height()
 
 	m = clientUpdate(m, keyRune('p'))
 	assert.False(t, m.settings.ProcessPanel)
-	assert.Equal(t, vpBefore+2, m.viewport.Height, "hiding process panel frees 2 viewport rows")
+	assert.Equal(t, vpBefore+2, m.viewport.Height(), "hiding process panel frees 2 viewport rows")
 
 	loaded, warnings := LoadSettings()
 	require.Empty(t, warnings)
@@ -37,7 +37,7 @@ func TestToggleProcessPanel_KeyPersistsAndRelayouts(t *testing.T) {
 
 	m = clientUpdate(m, keyRune('p'))
 	assert.True(t, m.settings.ProcessPanel)
-	assert.Equal(t, vpBefore, m.viewport.Height)
+	assert.Equal(t, vpBefore, m.viewport.Height())
 }
 
 func TestToggleTimestamps_KeyPersists(t *testing.T) {
@@ -109,14 +109,14 @@ func TestViewToggles_MenuMatchesKey(t *testing.T) {
 	// Process panel: menu row idx 3
 	m := newTestModel()
 	m = clientUpdate(m, tea.WindowSizeMsg{Width: 80, Height: 24})
-	vpBefore := m.viewport.Height
+	vpBefore := m.viewport.Height()
 	m = clientUpdate(m, keyRune('v'))
-	m = clientUpdate(m, tea.KeyMsg{Type: tea.KeyDown}) // Requests
-	m = clientUpdate(m, tea.KeyMsg{Type: tea.KeyDown}) // Process panel (skip sep)
+	m = clientUpdate(m, tea.KeyPressMsg{Code: tea.KeyDown}) // Requests
+	m = clientUpdate(m, tea.KeyPressMsg{Code: tea.KeyDown}) // Process panel (skip sep)
 	require.Equal(t, 3, m.menuHighlight)
-	m = clientUpdate(m, tea.KeyMsg{Type: tea.KeyEnter})
+	m = clientUpdate(m, tea.KeyPressMsg{Code: tea.KeyEnter})
 	assert.False(t, m.settings.ProcessPanel)
-	assert.Equal(t, vpBefore+2, m.viewport.Height)
+	assert.Equal(t, vpBefore+2, m.viewport.Height())
 
 	// Timestamps via key then confirm menu would flip the same way
 	m2 := newTestModel()
@@ -250,8 +250,8 @@ func TestWrap_SearchScrollLandsOnRightDisplayRow(t *testing.T) {
 	require.Equal(t, 15, m.logCursorIdx)
 
 	sp := m.logRowSpans[m.logCursorSeq]
-	yo := m.viewport.YOffset
-	h := m.viewport.Height
+	yo := m.viewport.YOffset()
+	h := m.viewport.Height()
 	visible := sp.Last >= yo && sp.First < yo+h
 	assert.True(t, visible, "cursor span [%d,%d] must intersect viewport [%d,%d)",
 		sp.First, sp.Last, yo, yo+h)
@@ -281,13 +281,13 @@ func TestWrap_TogglePreservesTopAnchorWhenNotFollowing(t *testing.T) {
 	require.True(t, m.settings.Wrap)
 
 	sp := m.logRowSpans[anchor]
-	assert.Equal(t, sp.First, m.viewport.YOffset,
+	assert.Equal(t, sp.First, m.viewport.YOffset(),
 		"wrap-on keeps the same DisplaySeq at the top")
 
 	m = clientUpdate(m, keyRune('w'))
 	require.False(t, m.settings.Wrap)
 	sp = m.logRowSpans[anchor]
-	assert.Equal(t, sp.First, m.viewport.YOffset,
+	assert.Equal(t, sp.First, m.viewport.YOffset(),
 		"wrap-off restores the same DisplaySeq at the top")
 }
 
@@ -348,9 +348,9 @@ func TestWrap_EnsureLogCursorVisibleMixedSpans(t *testing.T) {
 	m = commitSearch(m, "TARGET")
 	require.Equal(t, 7, m.logCursorIdx)
 	sp := m.logRowSpans[m.logCursorSeq]
-	yo := m.viewport.YOffset
-	assert.True(t, sp.Last >= yo && sp.First < yo+m.viewport.Height,
-		"mixed-span cursor visible: span=[%d,%d] yo=%d h=%d", sp.First, sp.Last, yo, m.viewport.Height)
+	yo := m.viewport.YOffset()
+	assert.True(t, sp.Last >= yo && sp.First < yo+m.viewport.Height(),
+		"mixed-span cursor visible: span=[%d,%d] yo=%d h=%d", sp.First, sp.Last, yo, m.viewport.Height())
 }
 
 func TestWrap_EvictionDoesNotCorruptSpans(t *testing.T) {
@@ -383,8 +383,8 @@ func TestWrap_EvictionDoesNotCorruptSpans(t *testing.T) {
 	require.True(t, ok)
 	assert.LessOrEqual(t, sp.First, sp.Last)
 	m.ensureLogCursorVisible()
-	yo := m.viewport.YOffset
-	assert.True(t, sp.Last >= yo && sp.First < yo+m.viewport.Height)
+	yo := m.viewport.YOffset()
+	assert.True(t, sp.Last >= yo && sp.First < yo+m.viewport.Height())
 }
 
 func TestWrap_RequestsViewUnaffected(t *testing.T) {
@@ -416,7 +416,7 @@ func TestWrap_ContinuationHangIndent(t *testing.T) {
 	require.Greater(t, sp.Last-sp.First, 0, "entry must wrap")
 	require.Equal(t, 0, sp.First)
 
-	prefixW := m.viewport.Width - m.logContentWidth(entry)
+	prefixW := m.viewport.Width() - m.logContentWidth(entry)
 	require.Greater(t, prefixW, 0)
 	require.GreaterOrEqual(t, m.logContentWidth(entry), minHangContentWidth,
 		"fixture must use hang-indent path")
@@ -462,7 +462,7 @@ func TestWrap_HangIndentNarrowWidthFallsBack(t *testing.T) {
 	require.Greater(t, len(rows), 1)
 	cont := ansi.Strip(rows[1])
 	assert.NotEqual(t, "", strings.TrimSpace(cont))
-	assert.LessOrEqual(t, ansi.StringWidth(rows[1]), m.viewport.Width)
+	assert.LessOrEqual(t, ansi.StringWidth(rows[1]), m.viewport.Width())
 }
 
 func TestHangIndentWrap_Unit(t *testing.T) {

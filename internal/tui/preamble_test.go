@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -62,7 +62,7 @@ func TestClientOptionsPreamble(t *testing.T) {
 		m := ownerPreambleModel(testPreamble)
 		require.Len(t, m.logEntries, len(testPreamble))
 
-		view := clientUpdate(m, tea.WindowSizeMsg{Width: 120, Height: 40}).View()
+		view := clientUpdate(m, tea.WindowSizeMsg{Width: 120, Height: 40}).View().Content
 		for _, line := range testPreamble {
 			assert.Contains(t, view, line)
 		}
@@ -98,7 +98,7 @@ func TestClientOptionsPreamble(t *testing.T) {
 			assert.Equal(t, line, m.logEntries[i].Line, "preamble must stay at the head")
 		}
 
-		view := clientUpdate(m, tea.WindowSizeMsg{Width: 120, Height: 40}).View()
+		view := clientUpdate(m, tea.WindowSizeMsg{Width: 120, Height: 40}).View().Content
 		assert.Contains(t, view, "build step "+fmt.Sprint(maxLogEntries+199), "newest live line still shown")
 	})
 
@@ -207,7 +207,7 @@ func TestClientOptionsPreamble(t *testing.T) {
 		warning := `Warning: ignoring PROX_TUI="maybe": expected one of 0, 1, false, true, no, yes, off, on`
 		m := ownerPreambleModel([]string{warning})
 
-		view := clientUpdate(m, tea.WindowSizeMsg{Width: 160, Height: 40}).View()
+		view := clientUpdate(m, tea.WindowSizeMsg{Width: 160, Height: 40}).View().Content
 		assert.Contains(t, view, "ignoring PROX_TUI")
 	})
 
@@ -249,7 +249,7 @@ func TestClientOptionsPreamble(t *testing.T) {
 		m = clientUpdate(m, LogsSyncMsg{Entries: floodEntries(1)})
 		m.soloProcess = "web"
 
-		view := clientUpdate(m, tea.WindowSizeMsg{Width: 120, Height: 40}).View()
+		view := clientUpdate(m, tea.WindowSizeMsg{Width: 120, Height: 40}).View().Content
 		require.Contains(t, view, "build step 0", "the solo'd process is still shown")
 		assert.False(t, strings.Contains(view, "Starting prox with config"),
 			"pinning exempts the preamble from eviction, not from the user's own filter")

@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -50,8 +50,8 @@ func TestStreamStatus_ReconnectingRendersWarning(t *testing.T) {
 	m := clientUpdate(readyClientModel(), statusMsg(StreamLogs, stream.StateReconnecting))
 
 	assert.Equal(t, stream.StateReconnecting, m.streamHealth[StreamLogs].State)
-	assert.Contains(t, m.View(), "⚠ logs: reconnecting…")
-	assert.NotContains(t, m.View(), "requests:")
+	assert.Contains(t, m.View().Content, "⚠ logs: reconnecting…")
+	assert.NotContains(t, m.View().Content, "requests:")
 }
 
 // TestStreamStatus_RequestsUnavailableIsPassive pins the one non-warning
@@ -59,7 +59,7 @@ func TestStreamStatus_ReconnectingRendersWarning(t *testing.T) {
 func TestStreamStatus_RequestsUnavailableIsPassive(t *testing.T) {
 	m := clientUpdate(readyClientModel(), statusMsg(StreamRequests, stream.StateUnavailable))
 
-	view := m.View()
+	view := m.View().Content
 	assert.Contains(t, view, "requests: n/a")
 	assert.NotContains(t, view, "⚠")
 }
@@ -68,13 +68,13 @@ func TestStreamStatus_RequestsUnavailableIsPassive(t *testing.T) {
 // status-bar segment, including after it recovers from a drop.
 func TestStreamStatus_OKRendersNothing(t *testing.T) {
 	m := clientUpdate(readyClientModel(), statusMsg(StreamLogs, stream.StateOK))
-	assert.NotContains(t, m.View(), "logs:")
+	assert.NotContains(t, m.View().Content, "logs:")
 
 	m = clientUpdate(m, statusMsg(StreamLogs, stream.StateReconnecting))
-	require.Contains(t, m.View(), "⚠ logs: reconnecting…")
+	require.Contains(t, m.View().Content, "⚠ logs: reconnecting…")
 
 	m = clientUpdate(m, statusMsg(StreamLogs, stream.StateOK))
-	assert.NotContains(t, m.View(), "logs:")
+	assert.NotContains(t, m.View().Content, "logs:")
 	assert.False(t, m.streamDropped[StreamLogs], "recovery clears the drop latch")
 }
 
@@ -82,10 +82,10 @@ func TestStreamStatus_OKRendersNothing(t *testing.T) {
 // nothing has dropped yet, so neither Connecting nor the first Syncing renders.
 func TestStreamStatus_InitialConnectAndSyncSilent(t *testing.T) {
 	m := clientUpdate(readyClientModel(), statusMsg(StreamLogs, stream.StateConnecting))
-	assert.NotContains(t, m.View(), "logs:")
+	assert.NotContains(t, m.View().Content, "logs:")
 
 	m = clientUpdate(m, statusMsg(StreamLogs, stream.StateSyncing))
-	assert.NotContains(t, m.View(), "logs:")
+	assert.NotContains(t, m.View().Content, "logs:")
 }
 
 // TestStreamStatus_PostDropSyncingRendersReconnecting pins the latch: the
@@ -96,14 +96,14 @@ func TestStreamStatus_PostDropSyncingRendersReconnecting(t *testing.T) {
 	m = clientUpdate(m, statusMsg(StreamLogs, stream.StateReconnecting))
 	m = clientUpdate(m, statusMsg(StreamLogs, stream.StateSyncing))
 
-	assert.Contains(t, m.View(), "⚠ logs: reconnecting…")
+	assert.Contains(t, m.View().Content, "⚠ logs: reconnecting…")
 }
 
 // TestStreamStatus_ClosedRendersDisconnected covers the local-mode terminal
 // state: the feed is gone for the session, so it stays on the bar.
 func TestStreamStatus_ClosedRendersDisconnected(t *testing.T) {
 	m := clientUpdate(readyClientModel(), statusMsg(StreamRequests, stream.StateClosed))
-	assert.Contains(t, m.View(), "⚠ requests: disconnected")
+	assert.Contains(t, m.View().Content, "⚠ requests: disconnected")
 }
 
 // TestStreamStatus_SegmentOrderIsFixed pins that two degraded streams render in
@@ -112,7 +112,7 @@ func TestStreamStatus_SegmentOrderIsFixed(t *testing.T) {
 	m := clientUpdate(readyClientModel(), statusMsg(StreamRequests, stream.StateUnavailable))
 	m = clientUpdate(m, statusMsg(StreamLogs, stream.StateReconnecting))
 
-	view := m.View()
+	view := m.View().Content
 	assert.Less(t, strings.Index(view, "logs:"), strings.Index(view, "requests:"))
 }
 
@@ -528,7 +528,7 @@ func TestStreamHealthSegments_ProcessesNeverRenders(t *testing.T) {
 		m := clientUpdate(readyClientModel(), statusMsg(StreamProcesses, stream.StateReconnecting))
 		m = clientUpdate(m, statusMsg(StreamProcesses, state))
 		assert.Empty(t, m.streamHealthSegments(), "state %s", state)
-		assert.NotContains(t, m.View(), "processes:", "state %s", state)
+		assert.NotContains(t, m.View().Content, "processes:", "state %s", state)
 	}
 }
 

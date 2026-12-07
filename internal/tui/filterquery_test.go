@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -911,7 +911,7 @@ func TestStringFilter_EnterKeepsEscInBarClears(t *testing.T) {
 	m = clientUpdate(m, keyRune('s'))
 	m.textInput.SetValue("alpha")
 	m.applyActiveFilterQuery("alpha")
-	m = clientUpdate(m, tea.KeyMsg{Type: tea.KeyEnter})
+	m = clientUpdate(m, tea.KeyPressMsg{Code: tea.KeyEnter})
 	require.Equal(t, ModeNormal, m.mode)
 	assert.Equal(t, "alpha", m.logsFilter.RawQuery)
 	assert.Len(t, m.filteredEntries(), 1)
@@ -919,7 +919,7 @@ func TestStringFilter_EnterKeepsEscInBarClears(t *testing.T) {
 	// Esc inside the bar clears the active view only.
 	m.setRequestsFilterQuery("status:500")
 	m = clientUpdate(m, keyRune('s'))
-	m = clientUpdate(m, tea.KeyMsg{Type: tea.KeyEscape})
+	m = clientUpdate(m, tea.KeyPressMsg{Code: tea.KeyEscape})
 	assert.Empty(t, m.logsFilter.RawQuery)
 	assert.True(t, m.logsFilter.LastGood.IsEmpty())
 	assert.Equal(t, "status:500", m.requestsFilter.RawQuery, "other view untouched")
@@ -929,7 +929,7 @@ func TestStringFilter_NormalEscClearsBoth(t *testing.T) {
 	m := newTestModel()
 	m.setLogsFilterQuery("foo")
 	m.setRequestsFilterQuery("bar")
-	m = clientUpdate(m, tea.KeyMsg{Type: tea.KeyEscape})
+	m = clientUpdate(m, tea.KeyPressMsg{Code: tea.KeyEscape})
 	assert.Empty(t, m.logsFilter.RawQuery)
 	assert.Empty(t, m.requestsFilter.RawQuery)
 	assert.True(t, m.logsFilter.LastGood.IsEmpty())
@@ -945,12 +945,12 @@ func TestStringFilter_SurvivesTab(t *testing.T) {
 	m.setRequestsFilterQuery("api")
 	require.Equal(t, ViewModeLogs, m.viewMode)
 
-	m = clientUpdate(m, tea.KeyMsg{Type: tea.KeyTab})
+	m = clientUpdate(m, tea.KeyPressMsg{Code: tea.KeyTab})
 	require.Equal(t, ViewModeRequests, m.viewMode)
 	assert.Equal(t, "keep", m.logsFilter.RawQuery)
 	assert.Equal(t, "api", m.requestsFilter.RawQuery)
 
-	m = clientUpdate(m, tea.KeyMsg{Type: tea.KeyTab})
+	m = clientUpdate(m, tea.KeyPressMsg{Code: tea.KeyTab})
 	require.Equal(t, ViewModeLogs, m.viewMode)
 	assert.Equal(t, "keep", m.logsFilter.RawQuery)
 	assert.Equal(t, "api", m.requestsFilter.RawQuery)

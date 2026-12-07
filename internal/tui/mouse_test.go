@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -14,26 +14,23 @@ import (
 )
 
 func wheelDown() tea.MouseMsg {
-	return tea.MouseMsg{
+	return tea.MouseWheelMsg{
 		X: 0, Y: 5,
-		Action: tea.MouseActionPress,
-		Button: tea.MouseButtonWheelDown,
+		Button: tea.MouseWheelDown,
 	}
 }
 
 func wheelUp() tea.MouseMsg {
-	return tea.MouseMsg{
+	return tea.MouseWheelMsg{
 		X: 0, Y: 5,
-		Action: tea.MouseActionPress,
-		Button: tea.MouseButtonWheelUp,
+		Button: tea.MouseWheelUp,
 	}
 }
 
 func clickAt(x, y int) tea.MouseMsg {
-	return tea.MouseMsg{
+	return tea.MouseClickMsg{
 		X: x, Y: y,
-		Action: tea.MouseActionPress,
-		Button: tea.MouseButtonLeft,
+		Button: tea.MouseLeft,
 	}
 }
 
@@ -45,30 +42,30 @@ func TestMouseWheelEnabledFalseOnNewModel(t *testing.T) {
 func TestMouseWheel_LogsScrollsThreeRowsNoDoubleScroll(t *testing.T) {
 	m := newLogsModel(10, mouseTestLines(30))
 	m = clientUpdate(m, keyRune('g')) // top, follow off
-	require.Equal(t, 0, m.viewport.YOffset)
+	require.Equal(t, 0, m.viewport.YOffset())
 
 	m = clientUpdate(m, wheelDown())
-	assert.Equal(t, wheelScrollRows, m.viewport.YOffset,
+	assert.Equal(t, wheelScrollRows, m.viewport.YOffset(),
 		"exactly 3 rows per notch — not 6 from bubbles viewport forwarding")
 	require.False(t, m.viewport.MouseWheelEnabled)
 
 	// Direct viewport wheel is a no-op with MouseWheelEnabled=false.
 	vp := m.viewport
 	vp.MouseWheelEnabled = false
-	vpBefore := vp.YOffset
+	vpBefore := vp.YOffset()
 	vp, _ = vp.Update(wheelDown())
-	assert.Equal(t, vpBefore, vp.YOffset, "bubbles viewport must not scroll wheel events")
+	assert.Equal(t, vpBefore, vp.YOffset(), "bubbles viewport must not scroll wheel events")
 }
 
 func TestMouseWheel_LogsWheelUpDisengagesFollow(t *testing.T) {
 	m := newLogsModel(10, mouseTestLines(20))
 	require.True(t, m.followMode)
-	before := m.viewport.YOffset
+	before := m.viewport.YOffset()
 	require.Greater(t, before, 0, "precondition: follow parks at bottom")
 
 	m = clientUpdate(m, wheelUp())
 	assert.False(t, m.followMode)
-	assert.Equal(t, before-wheelScrollRows, m.viewport.YOffset)
+	assert.Equal(t, before-wheelScrollRows, m.viewport.YOffset())
 }
 
 func TestMouseWheel_LogsWheelDownAtBottomReengagesFollow(t *testing.T) {
@@ -118,11 +115,11 @@ func TestMouseWheel_RequestsViewportNotIndependentlyScrolled(t *testing.T) {
 	m := newRequestsModel(20, 5)
 	m = clientUpdate(m, keyRune('g'))
 	require.Equal(t, 0, m.cursorIdx)
-	yoBefore := m.viewport.YOffset
+	yoBefore := m.viewport.YOffset()
 
 	m = clientUpdate(m, wheelDown())
 	assert.Equal(t, wheelScrollRows, m.cursorIdx)
-	assert.Equal(t, yoBefore, m.viewport.YOffset,
+	assert.Equal(t, yoBefore, m.viewport.YOffset(),
 		"wheel moves cursor only — bubbles viewport wheel is disabled")
 }
 
@@ -147,7 +144,7 @@ func TestMouseWheel_RequestsOldestVisibleTriggersPaging(t *testing.T) {
 
 func TestMouseWheel_DetailScrollsViewport(t *testing.T) {
 	m := newRequestsModel(5, 4)
-	m = clientUpdate(m, tea.KeyMsg{Type: tea.KeyEnter})
+	m = clientUpdate(m, tea.KeyPressMsg{Code: tea.KeyEnter})
 	require.Equal(t, ViewModeRequestDetail, m.viewMode)
 	lines := make([]string, 40)
 	for i := range lines {
@@ -160,10 +157,10 @@ func TestMouseWheel_DetailScrollsViewport(t *testing.T) {
 	m.detailLoading = false
 	m.updateViewport()
 	m.viewport.SetYOffset(0)
-	require.Greater(t, m.viewport.TotalLineCount(), m.viewport.Height)
+	require.Greater(t, m.viewport.TotalLineCount(), m.viewport.Height())
 
 	m = clientUpdate(m, wheelDown())
-	assert.Equal(t, wheelScrollRows, m.viewport.YOffset)
+	assert.Equal(t, wheelScrollRows, m.viewport.YOffset())
 }
 
 func TestMouse_ClickProcessPanelSoloToggle(t *testing.T) {
@@ -210,7 +207,7 @@ func TestMouse_ClickLogLineParksCursorAndDisengagesFollow(t *testing.T) {
 	m = clientUpdate(m, clickAt(5, contentY))
 
 	entries := m.filteredEntries()
-	idx := m.entryIndexContainingRow(entries, m.viewport.YOffset+local)
+	idx := m.entryIndexContainingRow(entries, m.viewport.YOffset()+local)
 	require.Equal(t, entries[idx].DisplaySeq, m.logCursorSeq)
 	assert.Equal(t, idx, m.logCursorIdx)
 	assert.False(t, m.followMode)
@@ -224,7 +221,7 @@ func TestMouse_ClickRequestRowMovesCursor(t *testing.T) {
 	_, oy := m.viewportOrigin()
 	y := oy + local
 	m = clientUpdate(m, clickAt(10, y))
-	assert.Equal(t, m.viewport.YOffset, m.cursorIdx)
+	assert.Equal(t, m.viewport.YOffset(), m.cursorIdx)
 }
 
 func TestMouse_DoubleClickOpensDetail(t *testing.T) {
@@ -290,18 +287,16 @@ func TestMouse_ClickAfterMenuCloseIgnoresStaleRects(t *testing.T) {
 	require.True(t, hits.hasDropdown)
 
 	stale := hits.dropdown.Rows[0]
-	m = clientUpdate(m, tea.MouseMsg{
+	m = clientUpdate(m, tea.MouseClickMsg{
 		X: 0, Y: 10,
-		Action: tea.MouseActionPress,
-		Button: tea.MouseButtonLeft,
+		Button: tea.MouseLeft,
 	})
 	require.False(t, m.menuOpen())
 	require.False(t, m.mustHits().hasDropdown)
 
-	m = clientUpdate(m, tea.MouseMsg{
+	m = clientUpdate(m, tea.MouseClickMsg{
 		X: stale.Rect.X, Y: stale.Rect.Y,
-		Action: tea.MouseActionPress,
-		Button: tea.MouseButtonLeft,
+		Button: tea.MouseLeft,
 	})
 	assert.Equal(t, ViewModeLogs, m.viewMode)
 }
@@ -310,17 +305,17 @@ func TestMouse_IgnoredInTextInputModes(t *testing.T) {
 	m := newLogsModel(8, mouseTestLines(10))
 	m = clientUpdate(m, keyRune('s'))
 	require.Equal(t, ModeStringFilter, m.mode)
-	before := m.viewport.YOffset
+	before := m.viewport.YOffset()
 
 	m = clientUpdate(m, wheelDown())
-	assert.Equal(t, before, m.viewport.YOffset)
+	assert.Equal(t, before, m.viewport.YOffset())
 	assert.Equal(t, ModeStringFilter, m.mode)
 
 	_, oy := m.viewportOrigin()
 	contentY := oy + 1
 	m = clientUpdate(m, clickAt(5, contentY))
 	assert.Equal(t, ModeStringFilter, m.mode)
-	assert.Equal(t, before, m.viewport.YOffset)
+	assert.Equal(t, before, m.viewport.YOffset())
 }
 
 func TestHelpView_NoDeadBindings(t *testing.T) {
@@ -369,28 +364,26 @@ func TestHelpMouse_ModalFirstRouting(t *testing.T) {
 
 	// Wheel over the box scrolls help.
 	before := m.helpOffset
-	m = clientUpdate(m, tea.MouseMsg{
+	m = clientUpdate(m, tea.MouseWheelMsg{
 		X: box.X + box.W/2, Y: box.Y + box.H/2,
-		Action: tea.MouseActionPress,
-		Button: tea.MouseButtonWheelDown,
+		Button: tea.MouseWheelDown,
 	})
 	assert.Equal(t, before+1, m.helpOffset)
 	assert.Equal(t, ModeHelp, m.mode)
 
 	// Wheel outside is consumed — no help scroll, viewport untouched.
 	before = m.helpOffset
-	vpBefore := m.viewport.YOffset
-	m = clientUpdate(m, tea.MouseMsg{
+	vpBefore := m.viewport.YOffset()
+	m = clientUpdate(m, tea.MouseWheelMsg{
 		X: 0, Y: 0,
-		Action: tea.MouseActionPress,
-		Button: tea.MouseButtonWheelDown,
+		Button: tea.MouseWheelDown,
 	})
 	assert.Equal(t, before, m.helpOffset)
-	assert.Equal(t, vpBefore, m.viewport.YOffset)
+	assert.Equal(t, vpBefore, m.viewport.YOffset())
 	assert.Equal(t, ModeHelp, m.mode)
 
 	// Outside press on a menu-cell coord closes help and does NOT open a menu.
-	m = clientUpdate(m, tea.KeyMsg{Type: tea.KeyEsc})
+	m = clientUpdate(m, tea.KeyPressMsg{Code: tea.KeyEscape})
 	m = clientUpdate(m, keyRune('v'))
 	require.True(t, m.menuOpen())
 	_ = m.View()

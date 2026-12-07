@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -23,9 +23,9 @@ func TestHelpMemo_NoRewrapOnViewAndMouseMotion(t *testing.T) {
 		_ = m.View()
 	}
 	box := m.helpModalGeometry()
-	m = clientUpdate(m, tea.MouseMsg{
+	m = clientUpdate(m, tea.MouseMotionMsg{
 		X: box.X + 1, Y: box.Y + 1,
-		Action: tea.MouseActionMotion,
+		Button: tea.MouseNone,
 	})
 	assert.Equal(t, callsAfterOpen, m.helpMemo.wrapCalls,
 		"repeated View/mouse-motion must not re-wrap")

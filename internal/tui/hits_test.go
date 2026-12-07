@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -40,7 +40,7 @@ func TestHitRegistry_MenuCellClickOpensMenu_ViewLevel(t *testing.T) {
 	m = clientUpdate(m, tea.WindowSizeMsg{Width: 120, Height: 40})
 	require.True(t, m.ready)
 
-	view := m.View() // value-receiver production path — must persist hits
+	view := m.View().Content // value-receiver production path — must persist hits
 	col, row := findPlainInView(t, view, "View")
 	require.Equal(t, 0, row, "menu bar is frame row 0")
 
@@ -77,7 +77,7 @@ func TestHitRegistry_ProcessChipClick_ViewLevel(t *testing.T) {
 	}
 	m = clientUpdate(m, tea.WindowSizeMsg{Width: 120, Height: 40})
 
-	view := m.View()
+	view := m.View().Content
 	col, row := findPlainInView(t, view, "1:web")
 
 	m = clientUpdate(m, clickAt(col, row))
@@ -97,7 +97,7 @@ func TestHitRegistry_StaleRectsRejected(t *testing.T) {
 	reqs := hits.dropdown.Rows[1]
 	col, row := reqs.Rect.X+1, reqs.Rect.Y
 
-	m = clientUpdate(m, tea.KeyMsg{Type: tea.KeyEscape})
+	m = clientUpdate(m, tea.KeyPressMsg{Code: tea.KeyEscape})
 	require.False(t, m.menuOpen())
 	require.False(t, m.mustHits().hasDropdown)
 
@@ -211,7 +211,7 @@ func TestOverlayClickThrough_DropdownAndHelp(t *testing.T) {
 	require.Equal(t, 2, m.logCursorIdx)
 	cursorSeq := m.logCursorSeq
 	cursorIdx := m.logCursorIdx
-	yo := m.viewport.YOffset
+	yo := m.viewport.YOffset()
 	tsBefore := m.settings.Timestamps
 
 	// --- Dropdown row click: only the menu item activates ---
@@ -234,7 +234,7 @@ func TestOverlayClickThrough_DropdownAndHelp(t *testing.T) {
 	assert.Equal(t, "p", m.soloProcess, "solo untouched by dropdown activate")
 	assert.Equal(t, cursorSeq, m.logCursorSeq, "log cursor seq untouched")
 	assert.Equal(t, cursorIdx, m.logCursorIdx, "log cursor idx untouched")
-	assert.Equal(t, yo, m.viewport.YOffset, "viewport scroll untouched")
+	assert.Equal(t, yo, m.viewport.YOffset(), "viewport scroll untouched")
 
 	// --- Dropdown border click: consumed no-op, menu stays open ---
 	m = clientUpdate(m, keyRune('v'))
@@ -258,7 +258,7 @@ func TestOverlayClickThrough_DropdownAndHelp(t *testing.T) {
 	m = clientUpdate(m, clickAt(borderX, row0.Rect.Y))
 	assert.True(t, m.menuOpen(), "side-border click stays open")
 
-	m = clientUpdate(m, tea.KeyMsg{Type: tea.KeyEscape})
+	m = clientUpdate(m, tea.KeyPressMsg{Code: tea.KeyEscape})
 	require.False(t, m.menuOpen())
 
 	// --- Help box click: no-op, viewport cursor unchanged ---
@@ -272,7 +272,7 @@ func TestOverlayClickThrough_DropdownAndHelp(t *testing.T) {
 	assert.Equal(t, "p", m.soloProcess)
 	assert.Equal(t, cursorSeq, m.logCursorSeq)
 	assert.Equal(t, cursorIdx, m.logCursorIdx)
-	assert.Equal(t, yo, m.viewport.YOffset)
+	assert.Equal(t, yo, m.viewport.YOffset())
 }
 
 func TestMenuItem_HintsPopulated(t *testing.T) {

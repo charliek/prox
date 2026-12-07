@@ -7,7 +7,7 @@ import (
 	"sync"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/charliek/prox/internal/api"
 	"github.com/charliek/prox/internal/domain"
@@ -106,18 +106,16 @@ func RunClient(client TUIClient, opts ClientOptions) error {
 		model.projectName = resolveProjectName(opts.ProjectName)
 	}
 
-	// WithMouseAllMotion (?1003) enables free-motion menu hover (plan 022 WS2,
-	// strix parity). Motion floods input at cell rate: hover handlers stay O(1)
-	// and mutate only on effective change, so the renderer's identical-frame
-	// skip suppresses tty writes. Documented fallback if real terminals suffer:
-	// toggle mouse only while a menu is open, then drag-only.
-	// viewport.MouseWheelEnabled is false on the model so bubbles does not
-	// double-scroll wheel events (Codex #5).
-	p := tea.NewProgram(model, tea.WithAltScreen(), tea.WithMouseAllMotion(), tea.WithOutput(os.Stdout))
+	// Alt screen and all-motion mouse reporting are declared by
+	// ClientModel.View (Bubble Tea v2 moved them from program options onto
+	// the View). Documented fallback if real terminals suffer from the motion
+	// flood: set MouseMode only while a menu is open, then drag-only.
+	p := tea.NewProgram(model, tea.WithOutput(os.Stdout))
 
 	ctx, cancel := context.WithCancel(context.Background())
 
 	go runClientStreams(ctx, client, p.Send)
+	go pumpPointerShapes(ctx, model.mustPointerShape(), p.Send)
 
 	// Restore the terminal pointer on every exit path (plan 023 C17). The app
 	// binds no suspend key; if one is added later, reset/restore should join it.
@@ -135,8 +133,8 @@ func RunClient(client TUIClient, opts ClientOptions) error {
 // treat exactly as it treats `q`.
 //
 // It lives here, next to the one p.Run() call in the codebase, because it
-// encodes version-specific bubbletea internals (verified against the vendored
-// v1.3.10, tea.go):
+// encodes version-specific bubbletea internals (verified against bubbletea
+// v2.2.0, tea.go — unchanged from v1.3.10):
 //
 //   - A normal quit (QuitMsg — `q`, ctrl+c in raw mode, opts.ShutdownCh, and an
 //     external SIGTERM caught by bubbletea's own handler) returns nil.

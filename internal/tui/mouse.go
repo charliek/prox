@@ -3,7 +3,7 @@ package tui
 import (
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/charliek/prox/internal/proxy"
 )
@@ -26,21 +26,21 @@ func (b *BaseModel) clearRequestClickTracker() {
 // whether the event was consumed and an optional command (requests paging).
 // Call only in ModeNormal with menu closed — handleMenuMouse consumes wheel
 // whenever a menu is open (plan 022 WS3), so this never sees menu-open wheels.
-func (m *ClientModel) handleContentMouse(msg tea.MouseMsg) (bool, tea.Cmd) {
-	if msg.Action != tea.MouseActionPress {
+func (m *ClientModel) handleContentMouse(msg mouseEvent) (bool, tea.Cmd) {
+	if msg.Action != mouseActionPress {
 		return false, nil
 	}
 
-	if msg.Button == tea.MouseButtonWheelUp || msg.Button == tea.MouseButtonWheelDown {
+	if msg.Button == tea.MouseWheelUp || msg.Button == tea.MouseWheelDown {
 		m.clearRequestClickTracker()
 		dir := wheelScrollRows
-		if msg.Button == tea.MouseButtonWheelUp {
+		if msg.Button == tea.MouseWheelUp {
 			dir = -dir
 		}
 		return m.handleMouseWheel(dir)
 	}
 
-	if msg.Button != tea.MouseButtonLeft {
+	if msg.Button != tea.MouseLeft {
 		return false, nil
 	}
 
@@ -63,7 +63,7 @@ func (m *ClientModel) handleContentMouse(msg tea.MouseMsg) (bool, tea.Cmd) {
 	}
 
 	if local, ok := m.viewportLocalRow(msg.Y); ok {
-		contentRow := m.viewport.YOffset + local
+		contentRow := m.viewport.YOffset() + local
 		switch m.viewMode {
 		case ViewModeLogs:
 			m.clickLogRow(contentRow)
@@ -119,7 +119,7 @@ func (m *ClientModel) handleMouseWheel(delta int) (bool, tea.Cmd) {
 // border rows, the requests header chrome, and other chrome are excluded).
 func (b *BaseModel) viewportLocalRow(y int) (local int, ok bool) {
 	_, oy := b.viewportOrigin()
-	h := b.viewport.Height
+	h := b.viewport.Height()
 	if h < 1 {
 		h = 1
 	}

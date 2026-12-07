@@ -9,9 +9,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
-	"github.com/muesli/termenv"
+	tea "charm.land/bubbletea/v2"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -363,10 +361,6 @@ func TestFormatSettingsSaveError(t *testing.T) {
 func TestThemeCycleKey(t *testing.T) {
 	withTestTheme(t, "tokyo-night")
 
-	prevProfile := lipgloss.ColorProfile()
-	lipgloss.SetColorProfile(termenv.ANSI)
-	defer lipgloss.SetColorProfile(prevProfile)
-
 	dir := t.TempDir()
 	withTestSettingsPath(t, filepath.Join(dir, "config.toml"))
 
@@ -383,7 +377,7 @@ func TestThemeCycleKey(t *testing.T) {
 
 	assert.Equal(t, "tokyo-night", CurrentThemeName())
 
-	newModel, cmd := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'t'}})
+	newModel, cmd := m.Update(tea.KeyPressMsg{Code: 't', Text: "t"})
 	require.NotNil(t, cmd)
 	updated := newModel.(ClientModel)
 
@@ -410,7 +404,7 @@ func TestThemeCycleKey_NoOpInStringFilterMode(t *testing.T) {
 	m.textInput.Focus()
 	m.textInput.SetValue("")
 
-	newModel, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'t'}})
+	newModel, _ := m.Update(tea.KeyPressMsg{Code: 't', Text: "t"})
 	updated := newModel.(ClientModel)
 	assert.Equal(t, "tokyo-night", CurrentThemeName())
 	assert.Equal(t, "t", updated.textInput.Value())
@@ -428,7 +422,7 @@ func TestThemeCycleKey_AdvancesThroughPresetOrder(t *testing.T) {
 	m := newTestModel()
 	for i := 1; i < len(presetOrder); i++ {
 		expected := presetOrder[i]
-		newModel, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'t'}})
+		newModel, _ := m.Update(tea.KeyPressMsg{Code: 't', Text: "t"})
 		m = newModel.(ClientModel)
 		assert.Equal(t, expected, CurrentThemeName())
 		assert.Equal(t, "theme: "+expected, m.statusFlash.text)

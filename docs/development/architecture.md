@@ -285,8 +285,8 @@ Every project registered with the shared daemon runs a forwarder (`internal/prox
 | Component | Technology | Notes |
 |-----------|------------|-------|
 | Language | Go 1.27.4+ | Concurrency, single binary |
-| TUI | [bubbletea](https://github.com/charmbracelet/bubbletea) | Elm-architecture TUI framework |
-| TUI styling | [lipgloss](https://github.com/charmbracelet/lipgloss) | Styling for bubbletea |
+| TUI | [Bubble Tea v2](https://github.com/charmbracelet/bubbletea) (`charm.land/bubbletea/v2`) | Elm-architecture TUI framework |
+| TUI styling | [Lip Gloss v2](https://github.com/charmbracelet/lipgloss) (`charm.land/lipgloss/v2`) | Styling for Bubble Tea |
 | HTTP router | [chi](https://github.com/go-chi/chi) or stdlib | Lightweight, idiomatic |
 | Reverse Proxy | [net/http/httputil](https://pkg.go.dev/net/http/httputil) | Standard library reverse proxy |
 | YAML parsing | [go.yaml.in/yaml/v3](https://pkg.go.dev/go.yaml.in/yaml/v3) | Standard YAML library |

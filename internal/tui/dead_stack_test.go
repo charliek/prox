@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -42,7 +42,7 @@ const deadStackBannerLead = "All processes have stopped"
 // deadStackBannerRow returns the frame row (styling intact) holding the banner,
 // its index, and whether it was found.
 func deadStackBannerRow(m ClientModel) (string, int, bool) {
-	for i, line := range strings.Split(m.View(), "\n") {
+	for i, line := range strings.Split(m.View().Content, "\n") {
 		if strings.Contains(ansi.Strip(line), deadStackBannerLead) {
 			return line, i, true
 		}
@@ -51,7 +51,6 @@ func deadStackBannerRow(m ClientModel) (string, int, bool) {
 }
 
 func TestDeadStackBanner_AbsentWhenStackIsNotDead(t *testing.T) {
-	pinANSIProfile(t)
 	withTestTheme(t, "tokyo-night")
 
 	cases := []struct {
@@ -81,7 +80,6 @@ func TestDeadStackBanner_AbsentWhenStackIsNotDead(t *testing.T) {
 }
 
 func TestDeadStackBanner_PresentAndWorded(t *testing.T) {
-	pinANSIProfile(t)
 	withTestTheme(t, "tokyo-night")
 
 	cases := []struct {
@@ -151,7 +149,6 @@ func TestDeadStackBanner_PresentAndWorded(t *testing.T) {
 // the row is styled with the error palette, but strip every escape byte and the
 // whole sentence — what happened AND how to leave — is still there.
 func TestDeadStackBanner_LegibleWithColourStripped(t *testing.T) {
-	pinANSIProfile(t)
 	withTestTheme(t, "tokyo-night")
 
 	m := deadStackModel(t, 100, 24, domain.ProcessStateCrashed, domain.ProcessStateBlocked)
@@ -178,11 +175,10 @@ func TestDeadStackBanner_LegibleWithColourStripped(t *testing.T) {
 // when it goes, driven only by ProcessesMsg. Deleting the relayout() call in
 // the ProcessesMsg handler must fail this.
 func TestDeadStackBanner_RelayoutBothDirections(t *testing.T) {
-	pinANSIProfile(t)
 	withTestTheme(t, "tokyo-night")
 
 	m := deadStackModel(t, 100, 24, domain.ProcessStateRunning, domain.ProcessStateRunning)
-	baseH := m.viewport.Height
+	baseH := m.viewport.Height()
 	baseChrome := m.chromeAbove()
 	_, baseOY := m.viewportOrigin()
 	require.False(t, m.showDeadStackBanner())
@@ -193,7 +189,7 @@ func TestDeadStackBanner_RelayoutBothDirections(t *testing.T) {
 		domain.ProcessStateCrashed, domain.ProcessStateCrashed)))
 	require.True(t, m.showDeadStackBanner())
 	assert.Equal(t, baseChrome+1, m.chromeAbove(), "banner is counted in chromeAbove")
-	assert.Equal(t, baseH-1, m.viewport.Height, "banner costs exactly one viewport row")
+	assert.Equal(t, baseH-1, m.viewport.Height(), "banner costs exactly one viewport row")
 	_, oy := m.viewportOrigin()
 	assert.Equal(t, baseOY+1, oy, "viewport origin shifts down by the banner row")
 	assertFrameContract(t, m)
@@ -203,7 +199,7 @@ func TestDeadStackBanner_RelayoutBothDirections(t *testing.T) {
 		domain.ProcessStateRunning, domain.ProcessStateRunning)))
 	require.False(t, m.showDeadStackBanner())
 	assert.Equal(t, baseChrome, m.chromeAbove())
-	assert.Equal(t, baseH, m.viewport.Height, "the row is given back")
+	assert.Equal(t, baseH, m.viewport.Height(), "the row is given back")
 	_, oy = m.viewportOrigin()
 	assert.Equal(t, baseOY, oy)
 	assertFrameContract(t, m)
@@ -213,7 +209,6 @@ func TestDeadStackBanner_RelayoutBothDirections(t *testing.T) {
 // every row of the frame is exactly the frame width (no default-background
 // hole, no overflow), including narrow frames where the sentence truncates.
 func TestDeadStackBanner_FrameContract(t *testing.T) {
-	pinANSIProfile(t)
 
 	for _, theme := range []string{"tokyo-night", "legacy"} {
 		for _, sz := range []struct{ w, h int }{
@@ -240,11 +235,10 @@ func TestDeadStackBanner_FrameContract(t *testing.T) {
 // TestDeadStackBanner_RowPosition pins where the row sits: after the process
 // panel, immediately above the panel's top border.
 func TestDeadStackBanner_RowPosition(t *testing.T) {
-	pinANSIProfile(t)
 	withTestTheme(t, "tokyo-night")
 
 	m := deadStackModel(t, 100, 24, domain.ProcessStateCrashed)
-	lines := strings.Split(m.View(), "\n")
+	lines := strings.Split(m.View().Content, "\n")
 	_, idx, found := deadStackBannerRow(m)
 	require.True(t, found)
 
@@ -262,7 +256,6 @@ func TestDeadStackBanner_RowPosition(t *testing.T) {
 // clicking one still solos, and a click on the first viewport row still lands
 // on log row 0 at the shifted origin.
 func TestDeadStackBanner_HitRectsUnaffected(t *testing.T) {
-	pinANSIProfile(t)
 	withTestTheme(t, "tokyo-night")
 
 	m := newTestModel()
@@ -321,7 +314,6 @@ func TestDeadStackBanner_HitRectsUnaffected(t *testing.T) {
 // with no row to spare the banner stands down rather than overflowing the
 // frame, exactly as the requests header row does.
 func TestDeadStackBanner_YieldsToTheLastContentRow(t *testing.T) {
-	pinANSIProfile(t)
 	withTestTheme(t, "tokyo-night")
 
 	// Default chrome above is 3 (menu + panel + spacer) and 1 below, so h=5

@@ -9,10 +9,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/charmbracelet/bubbles/textinput"
-	"github.com/charmbracelet/bubbles/viewport"
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/bubbles/v2/textinput"
+	"charm.land/bubbles/v2/viewport"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/charliek/prox/internal/constants"
@@ -311,7 +311,7 @@ func newBaseModel(helpConfig HelpConfig) BaseModel {
 	ti := textinput.New()
 	ti.Placeholder = "Type to filter..."
 	ti.CharLimit = 100
-	ti.Width = 40
+	ti.SetWidth(40)
 	applyTextInputTheme(&ti)
 
 	b := BaseModel{
@@ -332,7 +332,7 @@ func newBaseModel(helpConfig HelpConfig) BaseModel {
 		hoveredMenuCell:     -1,
 		hits:                &hitRegistry{},
 		helpMemo:            &helpMemoCache{},
-		pointerShape:        &pointerShapeCache{},
+		pointerShape:        newPointerShapeCache(),
 		lastMouseX:          -1,
 		lastMouseY:          -1,
 	}
@@ -349,11 +349,21 @@ func applyTextInputTheme(ti *textinput.Model) {
 		return
 	}
 	bg := th.FooterBG
-	ti.PromptStyle = lipgloss.NewStyle().Foreground(th.FooterKey).Background(bg)
-	ti.TextStyle = lipgloss.NewStyle().Foreground(th.FG).Background(bg)
-	ti.PlaceholderStyle = lipgloss.NewStyle().Foreground(th.Dim).Background(bg)
-	ti.Cursor.Style = lipgloss.NewStyle().Foreground(th.Cursor).Background(bg)
-	ti.Cursor.TextStyle = lipgloss.NewStyle().Foreground(th.FG).Background(bg)
+	state := textinput.StyleState{
+		Prompt:      lipgloss.NewStyle().Foreground(th.FooterKey).Background(bg),
+		Text:        lipgloss.NewStyle().Foreground(th.FG).Background(bg),
+		Placeholder: lipgloss.NewStyle().Foreground(th.Dim).Background(bg),
+		Suggestion:  lipgloss.NewStyle().Foreground(th.Dim).Background(bg),
+	}
+	// The input is only ever rendered focused, but Blurred mirrors Focused so
+	// a blur never repaints the footer band without its BG. The cursor is
+	// static: bubbles v2's virtual cursor gives no way to style its blink-off
+	// cell, which would punch a hole in the footer BG on every blink.
+	ti.SetStyles(textinput.Styles{
+		Focused: state,
+		Blurred: state,
+		Cursor:  textinput.CursorStyle{Color: th.Cursor, Shape: tea.CursorBlock, Blink: false},
+	})
 }
 
 // handleWindowSize handles window resize messages.
@@ -514,12 +524,12 @@ func (b *BaseModel) relayout() {
 	inset := border / 2
 	yPos := r.Y + inset + header
 	if !b.ready {
-		b.viewport = viewport.New(vpW, vpH)
+		b.viewport = viewport.New(viewport.WithWidth(vpW), viewport.WithHeight(vpH))
 		b.viewport.YPosition = yPos
 		b.ready = true
 	} else {
-		b.viewport.Width = vpW
-		b.viewport.Height = vpH
+		b.viewport.SetWidth(vpW)
+		b.viewport.SetHeight(vpH)
 		b.viewport.YPosition = yPos
 	}
 	b.viewport.MouseWheelEnabled = false // TUI owns wheel routing (Codex #5)
@@ -962,7 +972,7 @@ func (b *BaseModel) logScrollAnchor(entries []domain.LogEntry) int64 {
 	}
 	idx := n - 1
 	if !b.followMode {
-		idx = b.entryIndexContainingRow(entries, b.viewport.YOffset)
+		idx = b.entryIndexContainingRow(entries, b.viewport.YOffset())
 	}
 	return entries[idx].DisplaySeq
 }
@@ -1215,7 +1225,7 @@ func (b *BaseModel) commitLiveSearch() {
 // every keystroke that changes the term applies it and jumps the cursor, Enter
 // keeps the live result and exits, and Esc cancels — clearing the active view's
 // search and putting the view back where `/` was pressed.
-func (b *BaseModel) handleSearchKey(msg tea.KeyMsg) (bool, tea.Cmd) {
+func (b *BaseModel) handleSearchKey(msg tea.KeyPressMsg) (bool, tea.Cmd) {
 	switch msg.String() {
 	case "esc":
 		// Cancel: the search is undone, not merely left as typed (WS3). A
@@ -1233,19 +1243,26 @@ func (b *BaseModel) handleSearchKey(msg tea.KeyMsg) (bool, tea.Cmd) {
 		return true, nil
 	}
 
+	return true, b.applySearchInput(msg)
+}
+
+// applySearchInput feeds msg (a key press, or a bracketed paste — Bubble Tea
+// v2 delivers those as tea.PasteMsg, not as a key) to the `/` bar and
+// live-applies the term when it changed.
+func (b *BaseModel) applySearchInput(msg tea.Msg) tea.Cmd {
 	before := b.textInput.Value()
 	var cmd tea.Cmd
 	b.textInput, cmd = b.textInput.Update(msg)
 	if value := b.textInput.Value(); value != before {
 		b.liveApplySearch(value)
 	}
-	return true, cmd
+	return cmd
 }
 
 // handleStringFilterKey handles keys in string filter mode. Esc clears the
 // ACTIVE view's filter (raw + expr) and exits; Enter exits keeping the query;
 // every other key live-reparses the active RawQuery (plan 021 WS6 / Codex #3).
-func (b *BaseModel) handleStringFilterKey(msg tea.KeyMsg) (bool, tea.Cmd) {
+func (b *BaseModel) handleStringFilterKey(msg tea.KeyPressMsg) (bool, tea.Cmd) {
 	switch msg.String() {
 	case "esc":
 		b.mode = ModeNormal
@@ -1263,11 +1280,17 @@ func (b *BaseModel) handleStringFilterKey(msg tea.KeyMsg) (bool, tea.Cmd) {
 		return true, nil
 	}
 
+	return true, b.applyStringFilterInput(msg)
+}
+
+// applyStringFilterInput feeds msg (a key press or a tea.PasteMsg) to the `s`
+// bar and live-reparses the active filter.
+func (b *BaseModel) applyStringFilterInput(msg tea.Msg) tea.Cmd {
 	var cmd tea.Cmd
 	b.textInput, cmd = b.textInput.Update(msg)
 	b.applyActiveFilterQuery(b.textInput.Value())
 	b.updateViewport()
-	return true, cmd
+	return cmd
 }
 
 // applyActiveFilterQuery sets the active view's RawQuery and live-reparses.
@@ -1359,7 +1382,7 @@ func (b *BaseModel) setRequestsFilterQuery(q string) {
 // keys scroll; esc/?/q/enter close; anything else is swallowed. q closes help
 // without quitting. Intentional divergence from strix (dismiss-on-any-key):
 // ours stays scrollable.
-func (b *BaseModel) handleHelpKey(msg tea.KeyMsg) bool {
+func (b *BaseModel) handleHelpKey(msg tea.KeyPressMsg) bool {
 	switch msg.String() {
 	case "esc", "?", "q", "enter":
 		b.exitHelp()
@@ -1491,7 +1514,7 @@ func (b *BaseModel) toggleTimestamps() tea.Cmd {
 func (b *BaseModel) toggleWrap() tea.Cmd {
 	var anchorSeq int64
 	if !b.followMode && b.viewMode == ViewModeLogs {
-		anchorSeq = b.displaySeqAtYOffset(b.viewport.YOffset)
+		anchorSeq = b.displaySeqAtYOffset(b.viewport.YOffset())
 	}
 	b.settings.Wrap = !b.settings.Wrap
 	var cmd tea.Cmd
@@ -1525,7 +1548,7 @@ func (b *BaseModel) displaySeqAtYOffset(y int) int64 {
 
 // handleNavigationKey handles common navigation keys.
 // Returns whether the key was handled and an optional command.
-func (b *BaseModel) handleNavigationKey(msg tea.KeyMsg) (bool, tea.Cmd) {
+func (b *BaseModel) handleNavigationKey(msg tea.KeyPressMsg) (bool, tea.Cmd) {
 	switch msg.String() {
 	case "t":
 		return true, b.cycleTheme()
@@ -1767,7 +1790,7 @@ func (b *BaseModel) moveRequestCursor(delta int) {
 // viewport page, matching the logs view's HalfView semantics, and never less
 // than one row so paging always makes progress on a tiny viewport.
 func (b *BaseModel) halfPageStep() int {
-	step := b.viewport.Height / 2
+	step := b.viewport.Height() / 2
 	if step < 1 {
 		step = 1
 	}
@@ -1987,7 +2010,7 @@ func (b *BaseModel) logSearchOriginIdx(entries []domain.LogEntry) int {
 	// YOffset is a display row, not an entry index — translate through spans
 	// (Codex #2). When wrap is off spans are identity, so this matches the
 	// pre-C4 clampIndex(YOffset, n) behavior.
-	return b.entryIndexContainingRow(entries, b.viewport.YOffset)
+	return b.entryIndexContainingRow(entries, b.viewport.YOffset())
 }
 
 // entryIndexContainingRow returns the filtered-list index of the entry whose
@@ -2121,30 +2144,30 @@ func (b *BaseModel) ensureLogCursorVisible() {
 	}
 	// A grown viewport (or shrunk list) can leave YOffset past the last valid
 	// offset. Reclamp before the minimal-scroll branches.
-	if maxOffset := b.viewport.TotalLineCount() - b.viewport.Height; b.viewport.YOffset > maxOffset {
+	if maxOffset := b.viewport.TotalLineCount() - b.viewport.Height(); b.viewport.YOffset() > maxOffset {
 		b.viewport.SetYOffset(max(0, maxOffset))
 	}
 	sp, ok := b.logRowSpans[b.logCursorSeq]
 	if !ok {
 		// Spans missing (should not happen after updateViewport): fall back to
 		// the pre-C4 1-entry==1-row math.
-		if b.logCursorIdx < b.viewport.YOffset {
+		if b.logCursorIdx < b.viewport.YOffset() {
 			b.viewport.SetYOffset(b.logCursorIdx)
-		} else if b.logCursorIdx >= b.viewport.YOffset+b.viewport.Height {
-			b.viewport.SetYOffset(b.logCursorIdx - b.viewport.Height + 1)
+		} else if b.logCursorIdx >= b.viewport.YOffset()+b.viewport.Height() {
+			b.viewport.SetYOffset(b.logCursorIdx - b.viewport.Height() + 1)
 		}
 		return
 	}
-	if sp.Last < b.viewport.YOffset {
+	if sp.Last < b.viewport.YOffset() {
 		b.viewport.SetYOffset(sp.First)
-	} else if sp.First >= b.viewport.YOffset+b.viewport.Height {
+	} else if sp.First >= b.viewport.YOffset()+b.viewport.Height() {
 		// A wrapped entry taller than the viewport must anchor at its START
 		// (the match/cursor row) — aligning the tail would scroll the cursor
 		// itself off-screen (CodeRabbit PR #102).
-		if sp.Last-sp.First+1 >= b.viewport.Height {
+		if sp.Last-sp.First+1 >= b.viewport.Height() {
 			b.viewport.SetYOffset(sp.First)
 		} else {
-			b.viewport.SetYOffset(sp.Last - b.viewport.Height + 1)
+			b.viewport.SetYOffset(sp.Last - b.viewport.Height() + 1)
 		}
 	}
 }
@@ -2266,13 +2289,13 @@ func (b *BaseModel) ensureCursorVisible() {
 	// A grown viewport (or shrunk list) can leave YOffset past the last valid
 	// offset — the cursor then sits "in range" of a window that shows blank
 	// overscroll. Reclamp before the minimal-scroll branches.
-	if maxOffset := b.viewport.TotalLineCount() - b.viewport.Height; b.viewport.YOffset > maxOffset {
+	if maxOffset := b.viewport.TotalLineCount() - b.viewport.Height(); b.viewport.YOffset() > maxOffset {
 		b.viewport.SetYOffset(max(0, maxOffset))
 	}
-	if b.cursorIdx < b.viewport.YOffset {
+	if b.cursorIdx < b.viewport.YOffset() {
 		b.viewport.SetYOffset(b.cursorIdx)
-	} else if b.cursorIdx >= b.viewport.YOffset+b.viewport.Height {
-		b.viewport.SetYOffset(b.cursorIdx - b.viewport.Height + 1)
+	} else if b.cursorIdx >= b.viewport.YOffset()+b.viewport.Height() {
+		b.viewport.SetYOffset(b.cursorIdx - b.viewport.Height() + 1)
 	}
 }
 
@@ -2282,7 +2305,7 @@ func (b *BaseModel) ensureCursorVisible() {
 // no body sections take its place), stranding a bottom-scrolled reader on
 // blank overscroll.
 func (b *BaseModel) clampViewportToContent() {
-	if maxOffset := b.viewport.TotalLineCount() - b.viewport.Height; b.viewport.YOffset > maxOffset {
+	if maxOffset := b.viewport.TotalLineCount() - b.viewport.Height(); b.viewport.YOffset() > maxOffset {
 		b.viewport.SetYOffset(max(0, maxOffset))
 	}
 }
@@ -2342,7 +2365,7 @@ func (b *BaseModel) updateViewport() {
 		b.resolveRequestCursor(requests)
 		if len(requests) == 0 {
 			hint := b.requestsEmptyHint()
-			lines = centeredHint(hint, styles.Dim, b.viewport.Width, b.viewport.Height)
+			lines = centeredHint(hint, styles.Dim, b.viewport.Width(), b.viewport.Height())
 		} else {
 			for i, req := range requests {
 				// Prefix the cursor row with a styled marker and every other row
@@ -2368,7 +2391,7 @@ func (b *BaseModel) updateViewport() {
 			if !b.logsFilter.LastGood.IsEmpty() {
 				hint = "No lines match " + b.logsFilter.LastGood.Serialize()
 			}
-			lines = centeredHint(hint, styles.Dim, b.viewport.Width, b.viewport.Height)
+			lines = centeredHint(hint, styles.Dim, b.viewport.Width(), b.viewport.Height())
 			break
 		}
 		// A `/`-search adds a cursor row marker (mirroring the requests block).
@@ -2385,7 +2408,7 @@ func (b *BaseModel) updateViewport() {
 		b.logRowSpans = make(map[int64]logRowSpan, len(entries))
 		row := 0
 		wrapOn := b.settings.Wrap
-		wrapWidth := b.viewport.Width
+		wrapWidth := b.viewport.Width()
 		for i, entry := range entries {
 			selected := searching && i == b.logCursorIdx
 			var line string
@@ -2975,7 +2998,7 @@ func (b *BaseModel) formatLogContent(entry domain.LogEntry) string {
 		// Width budget for no-wrap truncation: viewport minus the chrome
 		// prefix this entry will carry. Wrap-on (width 0) keeps summary+raw.
 		width := 0
-		if !b.settings.Wrap && b.viewport.Width > 0 {
+		if !b.settings.Wrap && b.viewport.Width() > 0 {
 			width = b.logContentWidth(entry)
 		}
 		line = formatJSONSummary(meta.pairs, strings.TrimSpace(entry.Line), width)
@@ -2989,7 +3012,7 @@ func (b *BaseModel) formatLogContent(entry domain.LogEntry) string {
 // Width chain (plan 023 WS-C): frameW − panelBorder − searchMarker(C14) −
 // prefixes. panelBorder is already subtracted via viewport.Width (relayout).
 func (b *BaseModel) logContentWidth(entry domain.LogEntry) int {
-	w := b.viewport.Width
+	w := b.viewport.Width()
 	if w <= 0 {
 		return 0
 	}
@@ -3425,7 +3448,7 @@ func (b *BaseModel) mainView(msg footerMsg) string {
 		if CurrentTheme().FullFill {
 			hdr = trimTrailingSpacesANSI(hdr)
 		}
-		hdr = padFrameRow(hdr, b.viewport.Width)
+		hdr = padFrameRow(hdr, b.viewport.Width())
 		if drawPanel {
 			lines = append(lines, wrapPanelContentRow(hdr))
 		} else {
@@ -3443,11 +3466,11 @@ func (b *BaseModel) mainView(msg footerMsg) string {
 		if CurrentTheme().FullFill {
 			line = trimTrailingSpacesANSI(line)
 		}
-		contentRow := b.viewport.YOffset + i
+		contentRow := b.viewport.YOffset() + i
 		if b.inSelectionBand(contentRow) {
-			line = padSelectionRow(line, b.viewport.Width)
+			line = padSelectionRow(line, b.viewport.Width())
 		} else {
-			line = padFrameRow(line, b.viewport.Width)
+			line = padFrameRow(line, b.viewport.Width())
 		}
 		if drawPanel {
 			lines = append(lines, wrapPanelContentRow(line))

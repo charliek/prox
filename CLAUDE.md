@@ -18,9 +18,10 @@ failures.
 ## Docs build
 
 **Not part of the per-commit gate above.** Only for commits that touch
-`docs/`, `zensical.toml`, `pyproject.toml`, `uv.lock`, or the docs workflows
-— the same set both docs workflows trigger on, since a dependency or
-lockfile change can break the build just as easily as a content change:
+`docs/`, `zensical.toml`, `pyproject.toml`, `uv.lock`, `.python-version`, or
+the docs workflows — the same set both docs workflows trigger on, since a
+dependency, lockfile or Python-pin change can break the build just as easily
+as a content change:
 
 ```shell
 uv run --locked zensical build --strict
@@ -41,7 +42,7 @@ what you meant; and the `pymdownx.emoji` callables live in the
 ## Plans
 
 Panel-reviewed plans live OUTSIDE this repo, at
-`~/.claude/plans/prox/NNN-<slug>.md` (next free number: 032). One plan → one
+`~/.claude/plans/prox/NNN-<slug>.md` (next free number: 033). One plan → one
 PR of small gated commits. The plan file is never committed here, so the PR
 body must carry the plan's substance — reviewers and future readers only
 have the PR, not the plan file.

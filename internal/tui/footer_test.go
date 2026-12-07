@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -34,8 +34,8 @@ func TestFooter_ContentRect(t *testing.T) {
 	ox, oy := m.viewportOrigin()
 	assert.Equal(t, r.X+1, ox, "panel insets viewport origin by 1 col")
 	assert.Equal(t, r.Y+1, oy, "panel insets viewport origin by 1 row")
-	assert.Equal(t, r.W-2, m.viewport.Width)
-	assert.Equal(t, r.H-2, m.viewport.Height)
+	assert.Equal(t, r.W-2, m.viewport.Width())
+	assert.Equal(t, r.H-2, m.viewport.Height())
 	assert.Equal(t, 23, m.footerRowY()) // height 24, chromeBelow 1
 }
 

@@ -7,9 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
-	"github.com/muesli/termenv"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -17,15 +16,7 @@ import (
 	"github.com/charliek/prox/internal/proxy"
 )
 
-func pinANSIProfile(t *testing.T) {
-	t.Helper()
-	prev := lipgloss.ColorProfile()
-	lipgloss.SetColorProfile(termenv.ANSI)
-	t.Cleanup(func() { lipgloss.SetColorProfile(prev) })
-}
-
 func TestFormatLogEntry_UndetectedPlain(t *testing.T) {
-	pinANSIProfile(t)
 
 	const line = "hello plain world"
 	entry := domain.LogEntry{
@@ -61,7 +52,6 @@ func TestFormatLogEntry_UndetectedPlain(t *testing.T) {
 }
 
 func TestFormatLogEntry_LevelColors(t *testing.T) {
-	pinANSIProfile(t)
 	withTestTheme(t, "tokyo-night")
 
 	m := newTestModel()
@@ -91,7 +81,6 @@ func TestFormatLogEntry_LevelColors(t *testing.T) {
 }
 
 func TestFormatLogEntry_StderrBadgeIntactWithLevel(t *testing.T) {
-	pinANSIProfile(t)
 	withTestTheme(t, "tokyo-night")
 
 	m := newTestModel()
@@ -106,7 +95,6 @@ func TestFormatLogEntry_StderrBadgeIntactWithLevel(t *testing.T) {
 }
 
 func TestFormatLogEntry_HighlightComposesWithLevel(t *testing.T) {
-	pinANSIProfile(t)
 	withTestTheme(t, "tokyo-night")
 
 	m := newTestModel()
@@ -165,7 +153,6 @@ func TestSummarizeJSONLog_NonJSON(t *testing.T) {
 }
 
 func TestFormatLogEntry_JSONSummary(t *testing.T) {
-	pinANSIProfile(t)
 	withTestTheme(t, "tokyo-night")
 
 	m := newTestModel()
@@ -173,7 +160,7 @@ func TestFormatLogEntry_JSONSummary(t *testing.T) {
 	m.settings.Wrap = false
 	// Narrow enough that the compact raw blob cannot fit after the summary
 	// (C9: raw is appended only when the remainder budget allows).
-	m.viewport.Width = 60
+	m.viewport.SetWidth(60)
 	raw := `{"level":"error","msg":"fail","code":500}`
 	m.appendLogEntry(domain.LogEntry{Process: "api", Line: raw})
 	entry := m.logEntries[0]
@@ -187,7 +174,6 @@ func TestFormatLogEntry_JSONSummary(t *testing.T) {
 }
 
 func TestFormatLogEntry_JSONSummary_WrapOnOffConsistent(t *testing.T) {
-	pinANSIProfile(t)
 	withTestTheme(t, "tokyo-night")
 
 	raw := `{"a":1,"b":"hi"}`
@@ -196,7 +182,7 @@ func TestFormatLogEntry_JSONSummary_WrapOnOffConsistent(t *testing.T) {
 		m := newTestModel()
 		m.settings.Timestamps = false
 		m.settings.Wrap = wrap
-		m.viewport.Width = 120
+		m.viewport.SetWidth(120)
 		m.appendLogEntry(domain.LogEntry{Process: "api", Line: raw})
 		return stripANSI(m.formatLogContent(m.logEntries[0]))
 	}
@@ -224,7 +210,6 @@ func TestSummarizeJSONLog_WidthZeroKeepsRaw(t *testing.T) {
 }
 
 func TestFormatLogEntry_NonJSONUntouched(t *testing.T) {
-	pinANSIProfile(t)
 	withTestTheme(t, "tokyo-night")
 
 	m := newTestModel()
@@ -239,7 +224,6 @@ func TestFormatLogEntry_NonJSONUntouched(t *testing.T) {
 }
 
 func TestFormatProxyRequest_MethodAndStatusColors(t *testing.T) {
-	pinANSIProfile(t)
 	withTestTheme(t, "tokyo-night")
 	m := newTestModel()
 
@@ -280,7 +264,6 @@ func TestFormatProxyRequest_MethodAndStatusColors(t *testing.T) {
 }
 
 func TestFormatProxyRequest_DurationScale(t *testing.T) {
-	pinANSIProfile(t)
 	withTestTheme(t, "tokyo-night")
 	m := newTestModel()
 	mk := func(ms int) string {
@@ -297,7 +280,6 @@ func TestFormatProxyRequest_DurationScale(t *testing.T) {
 }
 
 func TestFormatProxyRequest_InFlightDim(t *testing.T) {
-	pinANSIProfile(t)
 	withTestTheme(t, "tokyo-night")
 	m := newTestModel()
 	req := proxy.RequestRecord{
@@ -310,7 +292,6 @@ func TestFormatProxyRequest_InFlightDim(t *testing.T) {
 }
 
 func TestFormatRequestDetail_BoldMethodURL(t *testing.T) {
-	pinANSIProfile(t)
 	withTestTheme(t, "tokyo-night")
 	b := newTestBaseModel()
 	b.requestDetail = &RequestDetailData{
@@ -323,7 +304,6 @@ func TestFormatRequestDetail_BoldMethodURL(t *testing.T) {
 }
 
 func TestFormatRequestDetail_JSONBodySyntaxColor(t *testing.T) {
-	pinANSIProfile(t)
 	withTestTheme(t, "tokyo-night")
 	b := newTestBaseModel()
 	b.requestDetail = &RequestDetailData{
@@ -342,7 +322,6 @@ func TestFormatRequestDetail_JSONBodySyntaxColor(t *testing.T) {
 }
 
 func TestFormatRequestDetail_NonJSONBodyUnchanged(t *testing.T) {
-	pinANSIProfile(t)
 	withTestTheme(t, "tokyo-night")
 	plain := "hello: not-json"
 	b := newTestBaseModel()
@@ -358,7 +337,6 @@ func TestFormatRequestDetail_NonJSONBodyUnchanged(t *testing.T) {
 }
 
 func TestHighlightJSONText_RoundTripPlain(t *testing.T) {
-	pinANSIProfile(t)
 	withTestTheme(t, "tokyo-night")
 	in := "{\n  \"a\": 1\n}"
 	out := highlightJSONText(in)

@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -56,14 +56,13 @@ func TestMenuBar_TruncatesAtNarrowWidth(t *testing.T) {
 	m := newTestModel()
 	m.projectName = "very-long-project-name"
 	m = clientUpdate(m, tea.WindowSizeMsg{Width: 24, Height: 12})
-	frame := m.View()
+	frame := m.View().Content
 	line := strings.Split(frame, "\n")[0]
 	assert.Equal(t, 24, ansi.StringWidth(line))
 }
 
 func TestMenuBar_CellStylesClosedOpenHover(t *testing.T) {
 	withTestTheme(t, "tokyo-night")
-	pinTrueColorProfile(t)
 
 	closedView := styles.MenuCell.Render(menuCellText(MenuView))
 	closedFilter := styles.MenuCell.Render(menuCellText(MenuFilter))
@@ -161,7 +160,7 @@ func TestMenuBarHover_Transitions(t *testing.T) {
 	assert.Equal(t, -1, m.hoveredMenuCell)
 
 	// Close menu.
-	m = clientUpdate(m, tea.KeyMsg{Type: tea.KeyEscape})
+	m = clientUpdate(m, tea.KeyPressMsg{Code: tea.KeyEscape})
 	assert.Equal(t, -1, m.hoveredMenuCell)
 
 	// Hide bar clears hover.

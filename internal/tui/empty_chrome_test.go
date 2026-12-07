@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -14,7 +14,6 @@ import (
 )
 
 func TestCenteredHint_Geometry(t *testing.T) {
-	pinANSIProfile(t)
 	withTestTheme(t, "tokyo-night")
 
 	lines := centeredHint("hi", styles.Dim, 10, 5)
@@ -47,7 +46,6 @@ func TestCenteredHint_Geometry(t *testing.T) {
 }
 
 func TestEmptyStates_FourCases(t *testing.T) {
-	pinANSIProfile(t)
 	withTestTheme(t, "tokyo-night")
 
 	t.Run("logs empty", func(t *testing.T) {
@@ -113,7 +111,6 @@ func TestEmptyStates_FourCases(t *testing.T) {
 // project with no proxy: block was told to wait for traffic that could never
 // arrive.
 func TestRequestsEmptyHint_ExplainsWhy(t *testing.T) {
-	pinANSIProfile(t)
 	withTestTheme(t, "tokyo-night")
 
 	// emptyRequestsHint renders the requests pane of a model built with the
@@ -190,7 +187,6 @@ func TestRequestsEmptyHint_ExplainsWhy(t *testing.T) {
 // nothing at all for absent sections, so without the note the view is silently
 // bare — and the in-flight note must keep its own, unrelated explanation.
 func TestRequestDetail_CaptureDisabledNote(t *testing.T) {
-	pinANSIProfile(t)
 	withTestTheme(t, "tokyo-night")
 
 	const note = "Capture is disabled (proxy.capture.enabled: false) — no headers or bodies were recorded"
@@ -227,7 +223,6 @@ func TestRequestDetail_CaptureDisabledNote(t *testing.T) {
 }
 
 func TestDetailTitle_Style(t *testing.T) {
-	pinANSIProfile(t)
 	withTestTheme(t, "tokyo-night")
 	b := newTestBaseModel()
 	b.requestDetail = &RequestDetailData{
@@ -244,7 +239,7 @@ func TestRequestsHeader_FixedUnderScroll(t *testing.T) {
 	hy, ok := m.requestsHeaderFrameY()
 	require.True(t, ok)
 
-	frame := m.View()
+	frame := m.View().Content
 	lines := strings.Split(frame, "\n")
 	headerPlain := ansi.Strip(lines[hy])
 	assert.Contains(t, headerPlain, "Time")
@@ -257,8 +252,8 @@ func TestRequestsHeader_FixedUnderScroll(t *testing.T) {
 	for i := 0; i < 10; i++ {
 		m = clientUpdate(m, keyRune('j'))
 	}
-	require.Greater(t, m.viewport.YOffset, 0)
-	frame2 := m.View()
+	require.Greater(t, m.viewport.YOffset(), 0)
+	frame2 := m.View().Content
 	lines2 := strings.Split(frame2, "\n")
 	assert.Equal(t, lines[hy], lines2[hy], "header row must stay fixed under scroll")
 }
@@ -277,22 +272,22 @@ func TestRequestsHeader_ClickConsumedNoOp(t *testing.T) {
 	// Contrast: click first viewport row does move cursor.
 	_, oy := m.viewportOrigin()
 	m = clientUpdate(m, clickAt(10, oy))
-	assert.Equal(t, m.viewport.YOffset, m.cursorIdx)
+	assert.Equal(t, m.viewport.YOffset(), m.cursorIdx)
 }
 
 func TestRequestsHeader_ViewSwitchRelayout(t *testing.T) {
 	m := newTestModel()
 	m = clientUpdate(m, tea.WindowSizeMsg{Width: 80, Height: 24})
-	logsH := m.viewport.Height
+	logsH := m.viewport.Height()
 	require.Equal(t, 0, m.requestsHeaderRows())
 
 	m.setViewMode(ViewModeRequests)
 	assert.Equal(t, 1, m.requestsHeaderRows())
-	assert.Equal(t, logsH-1, m.viewport.Height, "requests header consumes one viewport row")
+	assert.Equal(t, logsH-1, m.viewport.Height(), "requests header consumes one viewport row")
 
 	m.setViewMode(ViewModeLogs)
 	assert.Equal(t, 0, m.requestsHeaderRows())
-	assert.Equal(t, logsH, m.viewport.Height)
+	assert.Equal(t, logsH, m.viewport.Height())
 
 	assertFrameContract(t, m)
 	m.setViewMode(ViewModeRequests)
@@ -311,7 +306,7 @@ func TestRequestsHeader_RectHonesty(t *testing.T) {
 	ox, oy := m.viewportOrigin()
 	assert.Equal(t, r.X+1, ox)
 	assert.Equal(t, r.Y+1+1, oy, "panel inset + requests header")
-	assert.Equal(t, r.H-2-1, m.viewport.Height)
+	assert.Equal(t, r.H-2-1, m.viewport.Height())
 
 	hy, ok := m.requestsHeaderFrameY()
 	require.True(t, ok)
@@ -342,7 +337,7 @@ func TestFrameContract_EnterDetailViaBeginRequestDetail(t *testing.T) {
 	assertFrameContract(t, m)
 
 	// And back: Esc returns to the requests list (header row restored).
-	m = clientUpdate(m, tea.KeyMsg{Type: tea.KeyEsc})
+	m = clientUpdate(m, tea.KeyPressMsg{Code: tea.KeyEscape})
 	require.Equal(t, ViewModeRequests, m.viewMode)
 	require.Equal(t, 1, m.requestsHeaderRows())
 	assertFrameContract(t, m)

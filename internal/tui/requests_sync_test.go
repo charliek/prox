@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -300,7 +300,7 @@ func TestRequestsSync_EmptySnapshotClearsList(t *testing.T) {
 		assert.Equal(t, -1, m.cursorIdx, "an empty list resets to the no-cursor sentinel")
 		// "start of history" is suppressed on an empty list: there is no history
 		// to be at the start of.
-		assert.NotContains(t, m.View(), "start of history")
+		assert.NotContains(t, m.View().Content, "start of history")
 	})
 
 	t.Run("cursor present: ready", func(t *testing.T) {

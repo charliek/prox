@@ -6,9 +6,8 @@ import (
 	"testing"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
-	"github.com/muesli/termenv"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -38,7 +37,7 @@ func TestTUI_HandleKey_Quit(t *testing.T) {
 	model := newTestModel()
 
 	// Test quit with 'q'
-	newModel, cmd := model.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'q'}})
+	newModel, cmd := model.Update(tea.KeyPressMsg{Code: 'q', Text: "q"})
 	assert.NotNil(t, cmd)
 	_ = newModel
 }
@@ -47,7 +46,7 @@ func TestTUI_HandleKey_Quit(t *testing.T) {
 // fires before every capture layer: mode dispatch (help/search/filter) and
 // open-menu key capture (plan 023 A3 / B3). q keeps per-mode behavior.
 func TestCtrlC_QuitsFromAllCaptureStates(t *testing.T) {
-	ctrlC := tea.KeyMsg{Type: tea.KeyCtrlC}
+	ctrlC := tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl}
 
 	assertQuits := func(t *testing.T, m ClientModel) {
 		t.Helper()
@@ -107,14 +106,14 @@ func TestTUI_HandleKey_ModeSwitch(t *testing.T) {
 	model := newTestModel()
 
 	// Test switching to help mode
-	newModel, _ := model.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'?'}})
+	newModel, _ := model.Update(tea.KeyPressMsg{Code: '?', Text: "?"})
 	m := newModel.(ClientModel)
 	assert.Equal(t, ModeHelp, m.mode)
 
 	// Test switching to filter menu (f opens Filter dropdown when menu bar visible)
 	model = newTestModel()
 	model = clientUpdate(model, tea.WindowSizeMsg{Width: 80, Height: 24})
-	newModel, _ = model.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'f'}})
+	newModel, _ = model.Update(tea.KeyPressMsg{Code: 'f', Text: "f"})
 	m = newModel.(ClientModel)
 	assert.True(t, m.menuOpen())
 	assert.Equal(t, int(MenuFilter), m.openMenu)
@@ -122,13 +121,13 @@ func TestTUI_HandleKey_ModeSwitch(t *testing.T) {
 
 	// Test switching to search mode
 	model = newTestModel()
-	newModel, _ = model.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
+	newModel, _ = model.Update(tea.KeyPressMsg{Code: '/', Text: "/"})
 	m = newModel.(ClientModel)
 	assert.Equal(t, ModeSearch, m.mode)
 
 	// Test switching to string filter mode
 	model = newTestModel()
-	newModel, _ = model.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'s'}})
+	newModel, _ = model.Update(tea.KeyPressMsg{Code: 's', Text: "s"})
 	m = newModel.(ClientModel)
 	assert.Equal(t, ModeStringFilter, m.mode)
 }
@@ -139,7 +138,7 @@ func TestTUI_HandleKey_EscClearsFilters(t *testing.T) {
 	model.setLogsFilterQuery("pattern")
 	model.setRequestsFilterQuery("status:500")
 
-	newModel, _ := model.Update(tea.KeyMsg{Type: tea.KeyEscape})
+	newModel, _ := model.Update(tea.KeyPressMsg{Code: tea.KeyEscape})
 	m := newModel.(ClientModel)
 
 	assert.Empty(t, m.soloProcess)
@@ -252,13 +251,13 @@ func TestFollowModeDefaults(t *testing.T) {
 func TestFollowModeDisabledOnScrollUp(t *testing.T) {
 	tests := []struct {
 		name string
-		key  tea.KeyMsg
+		key  tea.KeyPressMsg
 	}{
-		{"k key", tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'k'}}},
-		{"up arrow", tea.KeyMsg{Type: tea.KeyUp}},
-		{"g key", tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'g'}}},
-		{"home key", tea.KeyMsg{Type: tea.KeyHome}},
-		{"pgup key", tea.KeyMsg{Type: tea.KeyPgUp}},
+		{"k key", tea.KeyPressMsg{Code: 'k', Text: "k"}},
+		{"up arrow", tea.KeyPressMsg{Code: tea.KeyUp}},
+		{"g key", tea.KeyPressMsg{Code: 'g', Text: "g"}},
+		{"home key", tea.KeyPressMsg{Code: tea.KeyHome}},
+		{"pgup key", tea.KeyPressMsg{Code: tea.KeyPgUp}},
 	}
 
 	for _, tt := range tests {
@@ -277,10 +276,10 @@ func TestFollowModeDisabledOnScrollUp(t *testing.T) {
 func TestFollowModeEnabledOnGoToBottom(t *testing.T) {
 	tests := []struct {
 		name string
-		key  tea.KeyMsg
+		key  tea.KeyPressMsg
 	}{
-		{"G key", tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'G'}}},
-		{"end key", tea.KeyMsg{Type: tea.KeyEnd}},
+		{"G key", tea.KeyPressMsg{Code: 'G', Text: "G"}},
+		{"end key", tea.KeyPressMsg{Code: tea.KeyEnd}},
 	}
 
 	for _, tt := range tests {
@@ -301,12 +300,12 @@ func TestFollowModeToggle(t *testing.T) {
 	assert.True(t, model.followMode) // starts true
 
 	// First toggle - should disable
-	newModel, _ := model.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'F'}})
+	newModel, _ := model.Update(tea.KeyPressMsg{Code: 'F', Text: "F"})
 	m := newModel.(ClientModel)
 	assert.False(t, m.followMode)
 
 	// Second toggle - should enable
-	newModel, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'F'}})
+	newModel, _ = m.Update(tea.KeyPressMsg{Code: 'F', Text: "F"})
 	m = newModel.(ClientModel)
 	assert.True(t, m.followMode)
 }
@@ -501,12 +500,12 @@ func TestViewModeSwitch(t *testing.T) {
 	assert.Equal(t, ViewModeLogs, model.viewMode)
 
 	// Tab key switches to Requests view
-	newModel, _ := model.Update(tea.KeyMsg{Type: tea.KeyTab})
+	newModel, _ := model.Update(tea.KeyPressMsg{Code: tea.KeyTab})
 	m := newModel.(ClientModel)
 	assert.Equal(t, ViewModeRequests, m.viewMode)
 
 	// Tab again switches back to Logs view
-	newModel, _ = m.Update(tea.KeyMsg{Type: tea.KeyTab})
+	newModel, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyTab})
 	m = newModel.(ClientModel)
 	assert.Equal(t, ViewModeLogs, m.viewMode)
 }
@@ -690,8 +689,8 @@ func TestFormatProxyRequest_Padding(t *testing.T) {
 // --- Requests-view cursor tests (C2 / D6-D11) ---
 
 // keyRune builds a rune KeyMsg for a single-character key.
-func keyRune(r rune) tea.KeyMsg {
-	return tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}}
+func keyRune(r rune) tea.KeyPressMsg {
+	return tea.KeyPressMsg{Code: r, Text: string(r)}
 }
 
 // newRequestsModel builds a ClientModel in the requests view holding n requests
@@ -724,8 +723,8 @@ func makeTestRequests(n int) []proxy.RequestRecord {
 
 // cursorVisible reports whether the cursor row is within the viewport window.
 func cursorVisible(m ClientModel) bool {
-	yo := m.viewport.YOffset
-	return m.cursorIdx >= yo && m.cursorIdx < yo+m.viewport.Height
+	yo := m.viewport.YOffset()
+	return m.cursorIdx >= yo && m.cursorIdx < yo+m.viewport.Height()
 }
 
 func newArrival(id, url string) proxy.RequestRecord {
@@ -752,9 +751,9 @@ func TestRequestsCursor_Movement(t *testing.T) {
 	assert.Equal(t, 0, m.cursorIdx)
 
 	// Half-page paging: step = Height/2 = 5/2 = 2.
-	m = clientUpdate(m, tea.KeyMsg{Type: tea.KeyPgDown})
+	m = clientUpdate(m, tea.KeyPressMsg{Code: tea.KeyPgDown})
 	assert.Equal(t, 2, m.cursorIdx)
-	m = clientUpdate(m, tea.KeyMsg{Type: tea.KeyPgUp})
+	m = clientUpdate(m, tea.KeyPressMsg{Code: tea.KeyPgUp})
 	assert.Equal(t, 0, m.cursorIdx)
 	assert.False(t, m.followMode)
 
@@ -772,7 +771,7 @@ func TestRequestsCursor_VisibilityKeyboardJumps(t *testing.T) {
 
 	m = clientUpdate(m, keyRune('g'))
 	assert.Equal(t, 0, m.cursorIdx)
-	assert.Equal(t, 0, m.viewport.YOffset)
+	assert.Equal(t, 0, m.viewport.YOffset())
 	assert.True(t, cursorVisible(m))
 
 	// Walk the cursor down; it must stay on-screen with minimal scrolling.
@@ -780,7 +779,7 @@ func TestRequestsCursor_VisibilityKeyboardJumps(t *testing.T) {
 		m = clientUpdate(m, keyRune('j'))
 		assert.Equal(t, i, m.cursorIdx)
 		assert.True(t, cursorVisible(m),
-			"cursor %d must be visible (YOffset %d, height %d)", i, m.viewport.YOffset, m.viewport.Height)
+			"cursor %d must be visible (YOffset %d, height %d)", i, m.viewport.YOffset(), m.viewport.Height())
 	}
 
 	m = clientUpdate(m, keyRune('G'))
@@ -789,7 +788,7 @@ func TestRequestsCursor_VisibilityKeyboardJumps(t *testing.T) {
 
 	m = clientUpdate(m, keyRune('g'))
 	assert.Equal(t, 0, m.cursorIdx)
-	assert.Equal(t, 0, m.viewport.YOffset)
+	assert.Equal(t, 0, m.viewport.YOffset())
 }
 
 // TestRequestsCursor_VisibilityTabIn covers the invariant across a tab-in from a
@@ -809,15 +808,15 @@ func TestRequestsCursor_VisibilityTabIn(t *testing.T) {
 
 	// Scroll the logs viewport up (disengages follow) so YOffset is large.
 	m = clientUpdate(m, keyRune('k'))
-	require.Greater(t, m.viewport.YOffset, 5, "logs viewport should be scrolled well down")
+	require.Greater(t, m.viewport.YOffset(), 5, "logs viewport should be scrolled well down")
 	require.False(t, m.followMode)
 
 	// Tab into the requests view: cursor resolves to row 0 (follow off, no prior
 	// cursor) and the viewport must scroll up to show it.
-	m = clientUpdate(m, tea.KeyMsg{Type: tea.KeyTab})
+	m = clientUpdate(m, tea.KeyPressMsg{Code: tea.KeyTab})
 	assert.Equal(t, ViewModeRequests, m.viewMode)
 	assert.Equal(t, 0, m.cursorIdx)
-	assert.Equal(t, 0, m.viewport.YOffset, "tab-in must reveal the cursor row")
+	assert.Equal(t, 0, m.viewport.YOffset(), "tab-in must reveal the cursor row")
 }
 
 func TestRequestsCursor_VisibilityResize(t *testing.T) {
@@ -840,11 +839,11 @@ func TestRequestsCursor_VisibilityResize(t *testing.T) {
 	m = clientUpdate(m, tea.WindowSizeMsg{Width: 120, Height: 30 + defaultChromeHeight() + defaultPanelBorder() + defaultRequestsHeaderRows()})
 	assert.Equal(t, 20, m.cursorIdx)
 	assert.True(t, cursorVisible(m))
-	maxOffset := m.viewport.TotalLineCount() - m.viewport.Height
+	maxOffset := m.viewport.TotalLineCount() - m.viewport.Height()
 	if maxOffset < 0 {
 		maxOffset = 0
 	}
-	assert.LessOrEqual(t, m.viewport.YOffset, maxOffset,
+	assert.LessOrEqual(t, m.viewport.YOffset(), maxOffset,
 		"viewport must not overscroll past the last valid offset after a grow-resize")
 }
 
@@ -863,7 +862,7 @@ func TestRequestsCursor_VisibilityFilterClear(t *testing.T) {
 
 	// esc clears the filter; the cursor's row (req-032, full-list index 32) must
 	// remain and be scrolled on-screen.
-	m = clientUpdate(m, tea.KeyMsg{Type: tea.KeyEscape})
+	m = clientUpdate(m, tea.KeyPressMsg{Code: tea.KeyEscape})
 	assert.Empty(t, m.requestsFilter.RawQuery)
 	assert.True(t, m.requestsFilter.LastGood.IsEmpty())
 	assert.Equal(t, "req-032", m.cursorID)
@@ -879,11 +878,11 @@ func TestRequestsCursor_VisibilityDetailReturn(t *testing.T) {
 	}
 	require.Equal(t, "req-015", m.cursorID)
 
-	m = clientUpdate(m, tea.KeyMsg{Type: tea.KeyEnter})
+	m = clientUpdate(m, tea.KeyPressMsg{Code: tea.KeyEnter})
 	require.Equal(t, ViewModeRequestDetail, m.viewMode)
 
 	// esc back to the list: the cursor must be restored and visible.
-	m = clientUpdate(m, tea.KeyMsg{Type: tea.KeyEscape})
+	m = clientUpdate(m, tea.KeyPressMsg{Code: tea.KeyEscape})
 	assert.Equal(t, ViewModeRequests, m.viewMode)
 	assert.Equal(t, "req-015", m.cursorID)
 	assert.True(t, cursorVisible(m))
@@ -1012,7 +1011,7 @@ func TestRequestsCursor_EmptyListEnterNoop(t *testing.T) {
 	m.viewMode = ViewModeRequests
 	m = clientUpdate(m, tea.WindowSizeMsg{Width: 120, Height: 11})
 
-	m = clientUpdate(m, tea.KeyMsg{Type: tea.KeyEnter})
+	m = clientUpdate(m, tea.KeyPressMsg{Code: tea.KeyEnter})
 	assert.Equal(t, ViewModeRequests, m.viewMode, "Enter on an empty list is a no-op")
 	assert.Empty(t, m.selectedRequestID)
 }
@@ -1022,7 +1021,7 @@ func TestRequestsCursor_EmptyListEnterNoop(t *testing.T) {
 // and must not scroll the detail viewport out from under the reader.
 func TestRequestsCursor_DetailArrivalNoScroll(t *testing.T) {
 	m := newRequestsModel(10, 2) // tiny viewport so the detail scrolls
-	newModel, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	newModel, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	m = newModel.(ClientModel)
 	require.Equal(t, ViewModeRequestDetail, m.viewMode)
 	require.NotNil(t, cmd, "Enter must return a fetch command")
@@ -1034,10 +1033,10 @@ func TestRequestsCursor_DetailArrivalNoScroll(t *testing.T) {
 
 	// Reader scrolls down inside the detail.
 	m.viewport.SetYOffset(3)
-	require.Equal(t, 3, m.viewport.YOffset, "precondition: detail content taller than the viewport")
+	require.Equal(t, 3, m.viewport.YOffset(), "precondition: detail content taller than the viewport")
 
 	m = clientUpdate(m, ProxyRequestMsg(newArrival("req-new", "/new")))
-	assert.Equal(t, 3, m.viewport.YOffset, "arrival must not scroll the open detail view")
+	assert.Equal(t, 3, m.viewport.YOffset(), "arrival must not scroll the open detail view")
 	assert.Len(t, m.proxyRequests, 11, "list data is still updated")
 }
 
@@ -1080,7 +1079,7 @@ func newSearchModel(viewportHeight int, reqs []proxy.RequestRecord) ClientModel 
 func commitSearch(m ClientModel, query string) ClientModel {
 	m = clientUpdate(m, keyRune('/'))
 	m.textInput.SetValue(query)
-	return clientUpdate(m, tea.KeyMsg{Type: tea.KeyEnter})
+	return clientUpdate(m, tea.KeyPressMsg{Code: tea.KeyEnter})
 }
 
 // searchFixture builds requests where /alpha matches rows 0 and 2 (with a POST
@@ -1152,7 +1151,7 @@ func TestRequestsSearch_OffScreenScrollsMinimally(t *testing.T) {
 	reqs[25].URL = "/target/b"
 	m := newSearchModel(5, reqs) // viewport height 5
 	m = clientUpdate(m, keyRune('g'))
-	require.Equal(t, 0, m.viewport.YOffset)
+	require.Equal(t, 0, m.viewport.YOffset())
 
 	// Jump to the first match (row 2), already on-screen: no scroll.
 	m = commitSearch(m, "target")
@@ -1163,13 +1162,13 @@ func TestRequestsSearch_OffScreenScrollsMinimally(t *testing.T) {
 	m = clientUpdate(m, keyRune('n'))
 	assert.Equal(t, 25, m.cursorIdx)
 	assert.True(t, cursorVisible(m))
-	assert.Equal(t, 21, m.viewport.YOffset, "downward jump scrolls minimally")
+	assert.Equal(t, 21, m.viewport.YOffset(), "downward jump scrolls minimally")
 
 	// N jumps back up to row 2 off-screen: scroll up to place it at the top.
 	m = clientUpdate(m, keyRune('N'))
 	assert.Equal(t, 2, m.cursorIdx)
 	assert.True(t, cursorVisible(m))
-	assert.Equal(t, 2, m.viewport.YOffset, "upward jump scrolls minimally")
+	assert.Equal(t, 2, m.viewport.YOffset(), "upward jump scrolls minimally")
 }
 
 func TestRequestsSearch_ComposesWithFilter(t *testing.T) {
@@ -1240,7 +1239,7 @@ func TestRequestsSearch_EscClearsQuery(t *testing.T) {
 	m = commitSearch(m, "needle")
 	require.Equal(t, "needle", m.requestSearchQuery)
 
-	m = clientUpdate(m, tea.KeyMsg{Type: tea.KeyEscape})
+	m = clientUpdate(m, tea.KeyPressMsg{Code: tea.KeyEscape})
 	assert.Empty(t, m.requestSearchQuery, "esc clears the requests-view search query")
 }
 
@@ -1393,7 +1392,7 @@ func TestLogsSearch_EscClears(t *testing.T) {
 	require.Equal(t, "needle", m.logSearchQuery)
 	require.NotEqual(t, -1, m.logCursorIdx)
 
-	m = clientUpdate(m, tea.KeyMsg{Type: tea.KeyEscape})
+	m = clientUpdate(m, tea.KeyPressMsg{Code: tea.KeyEscape})
 	assert.Empty(t, m.logSearchQuery, "esc clears the logs-view search query")
 	assert.Equal(t, int64(0), m.logCursorSeq, "esc resets the logs cursor anchor")
 	assert.Equal(t, -1, m.logCursorIdx, "esc resets the logs cursor index")
@@ -1516,7 +1515,7 @@ func TestLogsSearch_FirstSearchAfterManualScroll(t *testing.T) {
 	m = clientUpdate(m, keyRune('k')) // disengage follow
 	require.False(t, m.followMode)
 	m.viewport.SetYOffset(15) // top visible row is now 15
-	require.Equal(t, 15, m.viewport.YOffset)
+	require.Equal(t, 15, m.viewport.YOffset())
 
 	m = commitSearch(m, "target")
 	assert.Equal(t, 20, m.logCursorIdx, "first search starts from the visible region, not row 0")
@@ -1526,9 +1525,6 @@ func TestLogsSearch_HighlightGuard(t *testing.T) {
 	// The default test renderer is Ascii (no color), which would make a
 	// highlighted and an unhighlighted line byte-identical. Force a color profile
 	// so the inline highlight actually emits detectable ANSI, and restore it.
-	prev := lipgloss.ColorProfile()
-	lipgloss.SetColorProfile(termenv.ANSI)
-	defer lipgloss.SetColorProfile(prev)
 
 	m := newLogsModel(20, []string{"plain"})
 
@@ -1716,7 +1712,7 @@ func typeSearch(m ClientModel, term string) ClientModel {
 // keys that shrink a term back toward the origin.
 func backspaceSearch(m ClientModel, n int) ClientModel {
 	for i := 0; i < n; i++ {
-		m = clientUpdate(m, tea.KeyMsg{Type: tea.KeyBackspace})
+		m = clientUpdate(m, tea.KeyPressMsg{Code: tea.KeyBackspace})
 	}
 	return m
 }
@@ -1798,14 +1794,14 @@ func TestLiveSearch_EmptyInputRestoresOriginView(t *testing.T) {
 	m = clientUpdate(m, keyRune('/'))
 	m = typeSearch(m, "abc")
 	require.Equal(t, 20, m.logCursorIdx)
-	require.NotEqual(t, 2, m.viewport.YOffset, "the live jump scrolled away from the origin")
+	require.NotEqual(t, 2, m.viewport.YOffset(), "the live jump scrolled away from the origin")
 
 	// Backspace the term away: identical to no search at the origin.
 	m = backspaceSearch(m, 3)
 	assert.Empty(t, m.logSearchQuery)
 	assert.Equal(t, -1, m.logCursorIdx, "an empty bar leaves no cursor")
 	assert.Equal(t, int64(0), m.logCursorSeq)
-	assert.Equal(t, 2, m.viewport.YOffset, "the view is back at the origin scroll position")
+	assert.Equal(t, 2, m.viewport.YOffset(), "the view is back at the origin scroll position")
 	assert.NotContains(t, m.viewport.View(), "❯", "no marker renders without a query")
 }
 
@@ -1820,7 +1816,7 @@ func TestLiveSearch_NoMatchWhileTypingClearsCursorAtOrigin(t *testing.T) {
 	assert.Equal(t, "hitz", m.logSearchQuery)
 	assert.Equal(t, -1, m.logCursorIdx, "a no-match keystroke clears the cursor")
 	assert.Equal(t, int64(0), m.logCursorSeq)
-	assert.Equal(t, 0, m.viewport.YOffset, "the view stays at the origin")
+	assert.Equal(t, 0, m.viewport.YOffset(), "the view stays at the origin")
 
 	// A no-match keystroke must NOT disengage follow: only a jump that lands off
 	// the newest row does that, and there is no jump here (setLogCursor never
@@ -1890,7 +1886,7 @@ func TestLiveSearch_LogsEvictionWhileBarOpen(t *testing.T) {
 	assert.Contains(t, logCursorLine(t, m), "NEEDLE")
 	sp, ok := m.logRowSpans[m.logCursorSeq]
 	require.True(t, ok)
-	assert.True(t, sp.Last >= m.viewport.YOffset && sp.First < m.viewport.YOffset+m.viewport.Height,
+	assert.True(t, sp.Last >= m.viewport.YOffset() && sp.First < m.viewport.YOffset()+m.viewport.Height(),
 		"the live jump scrolled the match into view")
 }
 
@@ -2021,7 +2017,7 @@ func TestLiveSearch_EnterOnEmptyBarClearsCommittedSearch(t *testing.T) {
 	m = clientUpdate(m, keyRune('/'))
 	require.Equal(t, "needle", m.textInput.Value(), "the reopened bar carries the previous term")
 	m = backspaceSearch(m, len("needle"))
-	m = clientUpdate(m, tea.KeyMsg{Type: tea.KeyEnter})
+	m = clientUpdate(m, tea.KeyPressMsg{Code: tea.KeyEnter})
 	assert.Equal(t, ModeNormal, m.mode)
 	assert.Empty(t, m.logSearchQuery)
 	assert.Equal(t, -1, m.logCursorIdx)
@@ -2037,7 +2033,7 @@ func TestLiveSearch_EnterKeepsLandingAndNextPrevCycleFromIt(t *testing.T) {
 	m = typeSearch(m, "needle")
 	require.Equal(t, 0, m.logCursorIdx)
 
-	m = clientUpdate(m, tea.KeyMsg{Type: tea.KeyEnter})
+	m = clientUpdate(m, tea.KeyPressMsg{Code: tea.KeyEnter})
 	assert.Equal(t, ModeNormal, m.mode)
 	assert.Equal(t, "needle", m.logSearchQuery, "Enter keeps the live-applied query")
 	assert.Equal(t, 0, m.logCursorIdx, "and the live landing")
@@ -2063,8 +2059,8 @@ func TestLiveSearch_CursorMovementKeysDoNotReseek(t *testing.T) {
 	require.Equal(t, 3, m.logCursorIdx)
 	m.setLogCursor(m.filteredEntries(), 0)
 
-	for _, kt := range []tea.KeyType{tea.KeyLeft, tea.KeyRight, tea.KeyHome, tea.KeyEnd} {
-		m = clientUpdate(m, tea.KeyMsg{Type: kt})
+	for _, kt := range []rune{tea.KeyLeft, tea.KeyRight, tea.KeyHome, tea.KeyEnd} {
+		m = clientUpdate(m, tea.KeyPressMsg{Code: kt})
 	}
 	assert.Equal(t, "abc", m.logSearchQuery, "movement keys are not text")
 	assert.Equal(t, 0, m.logCursorIdx, "movement keys must not re-seek")
@@ -2083,11 +2079,9 @@ func TestLiveSearch_MouseMenuOpenCommitsLiveQuery(t *testing.T) {
 	_ = m.View() // record hit-rects for the menu bar
 	require.NotEmpty(t, m.mustHits().menuCells)
 	hit := m.mustHits().menuCells[0]
-	m = clientUpdate(m, tea.MouseMsg{
-		X:      hit.Rect.X,
-		Y:      hit.Rect.Y,
-		Action: tea.MouseActionPress,
-		Button: tea.MouseButtonLeft,
+	m = clientUpdate(m, tea.MouseClickMsg{
+		X: hit.Rect.X, Y: hit.Rect.Y,
+		Button: tea.MouseLeft,
 	})
 
 	assert.Equal(t, ModeNormal, m.mode)
@@ -2150,9 +2144,9 @@ func TestLiveSearch_EmptyInputRestoresOriginViewUnderWrap(t *testing.T) {
 
 	m = backspaceSearch(m, 3)
 	require.Empty(t, m.logSearchQuery)
-	assert.Equal(t, m.logRowSpans[anchorSeq].First, m.viewport.YOffset,
+	assert.Equal(t, m.logRowSpans[anchorSeq].First, m.viewport.YOffset(),
 		"the restored offset is the anchor's row in the CURRENT (marker-free) render")
-	assert.Equal(t, 20, m.viewport.YOffset)
+	assert.Equal(t, 20, m.viewport.YOffset())
 }
 
 // --- `/` bar Esc-cancel tests (plan 030 C2 / WS3) ---
@@ -2170,14 +2164,14 @@ func TestLiveSearch_EscRestoresLogsOrigin(t *testing.T) {
 	m = clientUpdate(m, keyRune('/'))
 	m = typeSearch(m, "abc")
 	require.Equal(t, 20, m.logCursorIdx)
-	require.NotEqual(t, 2, m.viewport.YOffset, "the live jump scrolled away from the origin")
+	require.NotEqual(t, 2, m.viewport.YOffset(), "the live jump scrolled away from the origin")
 
-	m = clientUpdate(m, tea.KeyMsg{Type: tea.KeyEscape})
+	m = clientUpdate(m, tea.KeyPressMsg{Code: tea.KeyEscape})
 	assert.Equal(t, ModeNormal, m.mode)
 	assert.Empty(t, m.logSearchQuery, "esc cancels the search, not just the edit")
 	assert.Equal(t, -1, m.logCursorIdx)
 	assert.Equal(t, int64(0), m.logCursorSeq)
-	assert.Equal(t, 2, m.viewport.YOffset, "the view is back where `/` was pressed")
+	assert.Equal(t, 2, m.viewport.YOffset(), "the view is back where `/` was pressed")
 	assert.False(t, m.followMode, "follow as of the press")
 	assert.False(t, m.searchSession.active, "the session is cleared")
 	assert.NotContains(t, m.viewport.View(), "❯", "a cancelled search renders as if it never happened")
@@ -2193,7 +2187,7 @@ func TestLiveSearch_EscRestoresRequestsOrigin(t *testing.T) {
 	m = typeSearch(m, "abc")
 	require.Equal(t, "q3", m.cursorID, "the live jump moved the cursor off the origin")
 
-	m = clientUpdate(m, tea.KeyMsg{Type: tea.KeyEscape})
+	m = clientUpdate(m, tea.KeyPressMsg{Code: tea.KeyEscape})
 	assert.Equal(t, ModeNormal, m.mode)
 	assert.Empty(t, m.requestSearchQuery)
 	assert.Equal(t, "q1", m.cursorID, "the cursor is back on the origin row")
@@ -2210,13 +2204,13 @@ func TestLiveSearch_EscScopedToActiveView(t *testing.T) {
 	m = commitSearch(m, "needle")
 	require.Equal(t, "needle", m.logSearchQuery)
 
-	m = clientUpdate(m, tea.KeyMsg{Type: tea.KeyTab})
+	m = clientUpdate(m, tea.KeyPressMsg{Code: tea.KeyTab})
 	require.Equal(t, ViewModeRequests, m.viewMode)
 	m = clientUpdate(m, keyRune('/'))
 	m = typeSearch(m, "path/003")
 	require.Equal(t, "req-003", m.cursorID)
 
-	m = clientUpdate(m, tea.KeyMsg{Type: tea.KeyEscape})
+	m = clientUpdate(m, tea.KeyPressMsg{Code: tea.KeyEscape})
 	assert.Empty(t, m.requestSearchQuery, "the active view's search is cancelled")
 	assert.Equal(t, "needle", m.logSearchQuery, "the other view's committed search survives")
 }
@@ -2251,10 +2245,10 @@ func TestLiveSearch_EscEvictedLogsOriginRestoresOldestRetained(t *testing.T) {
 	}
 	require.Equal(t, -1, entryIndexOfSeq(m.filteredEntries(), originSeq), "the origin anchor was evicted")
 
-	m = clientUpdate(m, tea.KeyMsg{Type: tea.KeyEscape})
+	m = clientUpdate(m, tea.KeyPressMsg{Code: tea.KeyEscape})
 	assert.Empty(t, m.logSearchQuery)
 	assert.Equal(t, -1, m.logCursorIdx)
-	assert.Equal(t, 0, m.viewport.YOffset, "an evicted origin restores to the oldest retained line")
+	assert.Equal(t, 0, m.viewport.YOffset(), "an evicted origin restores to the oldest retained line")
 	assert.False(t, m.followMode, "and not by silently re-engaging follow")
 }
 
@@ -2283,7 +2277,7 @@ func TestLiveSearch_EscDroppedRequestsOriginFallsBackToNearestIndex(t *testing.T
 	}})
 	require.Equal(t, -1, requestIndexOfID(m.filteredProxyRequests(), "r2"), "the origin record is gone")
 
-	m = clientUpdate(m, tea.KeyMsg{Type: tea.KeyEscape})
+	m = clientUpdate(m, tea.KeyPressMsg{Code: tea.KeyEscape})
 	assert.Empty(t, m.requestSearchQuery)
 	assert.Equal(t, "r3", m.cursorID, "a dropped origin record falls back to its index, now r3")
 	assert.False(t, m.followMode)
@@ -2301,7 +2295,7 @@ func TestLiveSearch_EscRestoresFollow(t *testing.T) {
 	require.Equal(t, 1, m.logCursorIdx)
 	require.False(t, m.followMode, "the live jump landed off the newest row")
 
-	m = clientUpdate(m, tea.KeyMsg{Type: tea.KeyEscape})
+	m = clientUpdate(m, tea.KeyPressMsg{Code: tea.KeyEscape})
 	assert.True(t, m.followMode, "esc restores follow as of the press")
 	assert.Equal(t, -1, m.logCursorIdx)
 	assert.True(t, m.viewport.AtBottom(), "restored follow re-lands on newest")
@@ -2322,7 +2316,7 @@ func TestLiveSearch_EscRestoresFollow(t *testing.T) {
 	require.Equal(t, 2, m2.cursorIdx)
 	require.False(t, m2.followMode)
 
-	m2 = clientUpdate(m2, tea.KeyMsg{Type: tea.KeyEscape})
+	m2 = clientUpdate(m2, tea.KeyPressMsg{Code: tea.KeyEscape})
 	assert.True(t, m2.followMode)
 	assert.Equal(t, "req-005", m2.cursorID, "restored follow re-pins the cursor to newest")
 }
@@ -2338,7 +2332,7 @@ func TestLiveSearch_EscClearsPreviouslyCommittedSearch(t *testing.T) {
 	require.Equal(t, 1, m.logCursorIdx)
 
 	m = clientUpdate(m, keyRune('/'))
-	m = clientUpdate(m, tea.KeyMsg{Type: tea.KeyEscape})
+	m = clientUpdate(m, tea.KeyPressMsg{Code: tea.KeyEscape})
 	assert.Empty(t, m.logSearchQuery, "the previously committed query is cancelled too")
 	assert.Equal(t, -1, m.logCursorIdx)
 	assert.Equal(t, int64(0), m.logCursorSeq)
@@ -2367,11 +2361,11 @@ func TestLiveSearch_EscRestoresOriginViewUnderWrap(t *testing.T) {
 	require.Equal(t, 30, m.logCursorIdx)
 	require.Equal(t, 40, m.logRowSpans[anchorSeq].First, "the marker prefix wrapped every entry onto two rows")
 
-	m = clientUpdate(m, tea.KeyMsg{Type: tea.KeyEscape})
+	m = clientUpdate(m, tea.KeyPressMsg{Code: tea.KeyEscape})
 	require.Empty(t, m.logSearchQuery)
-	assert.Equal(t, m.logRowSpans[anchorSeq].First, m.viewport.YOffset,
+	assert.Equal(t, m.logRowSpans[anchorSeq].First, m.viewport.YOffset(),
 		"the restored offset is the anchor's row in the CURRENT (marker-free) render")
-	assert.Equal(t, 20, m.viewport.YOffset)
+	assert.Equal(t, 20, m.viewport.YOffset())
 }
 
 func TestLiveSearch_EscOnDrainedRequestsListLandsOnSentinel(t *testing.T) {
@@ -2383,7 +2377,7 @@ func TestLiveSearch_EscOnDrainedRequestsListLandsOnSentinel(t *testing.T) {
 	m = clientUpdate(m, keyRune('G')) // newest, follow on
 	m = clientUpdate(m, keyRune('k')) // origin: req-028, follow off
 	require.Equal(t, "req-028", m.cursorID)
-	require.Positive(t, m.viewport.YOffset, "the origin is scrolled well down the list")
+	require.Positive(t, m.viewport.YOffset(), "the origin is scrolled well down the list")
 
 	m = clientUpdate(m, keyRune('/'))
 	m = typeSearch(m, "path/02")
@@ -2391,14 +2385,14 @@ func TestLiveSearch_EscOnDrainedRequestsListLandsOnSentinel(t *testing.T) {
 
 	m = clientUpdate(m, RequestsSyncMsg{}) // empty snapshot: the list is drained
 	require.Empty(t, m.filteredProxyRequests())
-	require.Equal(t, 0, m.viewport.YOffset, "the drain itself already reset the view")
+	require.Equal(t, 0, m.viewport.YOffset(), "the drain itself already reset the view")
 
-	m = clientUpdate(m, tea.KeyMsg{Type: tea.KeyEscape})
+	m = clientUpdate(m, tea.KeyPressMsg{Code: tea.KeyEscape})
 	assert.Equal(t, ModeNormal, m.mode)
 	assert.Empty(t, m.requestSearchQuery)
 	assert.Equal(t, -1, m.cursorIdx, "no-cursor sentinel")
 	assert.Empty(t, m.cursorID)
-	assert.Equal(t, 0, m.viewport.YOffset, "esc must not resurrect the pre-drain scroll position")
+	assert.Equal(t, 0, m.viewport.YOffset(), "esc must not resurrect the pre-drain scroll position")
 	assert.False(t, m.searchSession.active)
 }
 
@@ -2416,7 +2410,7 @@ func TestLiveSearch_LiveApplyRoutesByTheSessionView(t *testing.T) {
 	m.requestSearchQuery = "committed"
 
 	m.viewMode = ViewModeRequests // only a test can do this mid-bar
-	m = clientUpdate(m, tea.KeyMsg{Type: tea.KeyEscape})
+	m = clientUpdate(m, tea.KeyPressMsg{Code: tea.KeyEscape})
 
 	assert.Empty(t, m.logSearchQuery, "the SESSION's view is the one cancelled")
 	assert.Equal(t, -1, m.logCursorIdx, "and the one whose cursor is restored")
@@ -2441,20 +2435,20 @@ func TestLiveSearch_EscMatchesBackspaceToEmpty(t *testing.T) {
 		return typeSearch(m, "abc")
 	}
 
-	viaBackspace := clientUpdate(backspaceSearch(build(), 3), tea.KeyMsg{Type: tea.KeyEscape})
-	direct := clientUpdate(build(), tea.KeyMsg{Type: tea.KeyEscape})
+	viaBackspace := clientUpdate(backspaceSearch(build(), 3), tea.KeyPressMsg{Code: tea.KeyEscape})
+	direct := clientUpdate(build(), tea.KeyPressMsg{Code: tea.KeyEscape})
 
 	assert.Equal(t, direct.logSearchQuery, viaBackspace.logSearchQuery)
 	assert.Equal(t, direct.logCursorIdx, viaBackspace.logCursorIdx)
 	assert.Equal(t, direct.logCursorSeq, viaBackspace.logCursorSeq)
 	assert.Equal(t, direct.followMode, viaBackspace.followMode)
-	assert.Equal(t, direct.viewport.YOffset, viaBackspace.viewport.YOffset)
+	assert.Equal(t, direct.viewport.YOffset(), viaBackspace.viewport.YOffset())
 	assert.Equal(t, direct.mode, viaBackspace.mode)
 	assert.Equal(t, direct.searchSession, viaBackspace.searchSession)
 	// ...and that shared state is the origin, not merely equal to itself.
 	assert.Empty(t, direct.logSearchQuery)
 	assert.Equal(t, -1, direct.logCursorIdx)
-	assert.Equal(t, 2, direct.viewport.YOffset)
+	assert.Equal(t, 2, direct.viewport.YOffset())
 }
 
 // --- `/` seeds the previous term (plan 030 C3 / WS4) ---
@@ -2468,10 +2462,10 @@ func TestLiveSearch_SlashSeedsPreviousTerm(t *testing.T) {
 	// Leave the input cursor mid-term before reopening: SetValue only re-homes it
 	// when it sat at 0 or past the end, so this is what makes CursorEnd load-bearing.
 	m = clientUpdate(m, keyRune('/'))
-	m = clientUpdate(m, tea.KeyMsg{Type: tea.KeyLeft})
-	m = clientUpdate(m, tea.KeyMsg{Type: tea.KeyLeft})
+	m = clientUpdate(m, tea.KeyPressMsg{Code: tea.KeyLeft})
+	m = clientUpdate(m, tea.KeyPressMsg{Code: tea.KeyLeft})
 	require.Equal(t, len("needle")-2, m.textInput.Position())
-	m = clientUpdate(m, tea.KeyMsg{Type: tea.KeyEnter})
+	m = clientUpdate(m, tea.KeyPressMsg{Code: tea.KeyEnter})
 
 	m = clientUpdate(m, keyRune('/'))
 	assert.Equal(t, ModeSearch, m.mode)
@@ -2503,13 +2497,13 @@ func TestLiveSearch_ReopenOverParkedMatchDoesNotMoveView(t *testing.T) {
 	m.viewport.SetYOffset(2)
 	m = commitSearch(m, "abc")
 	require.Equal(t, 20, m.logCursorIdx)
-	seq, yOffset, follow := m.logCursorSeq, m.viewport.YOffset, m.followMode
+	seq, yOffset, follow := m.logCursorSeq, m.viewport.YOffset(), m.followMode
 
 	m = clientUpdate(m, keyRune('/'))
 	assert.Equal(t, "abc", m.textInput.Value())
 	assert.Equal(t, 20, m.logCursorIdx, "the parked cursor stays put")
 	assert.Equal(t, seq, m.logCursorSeq)
-	assert.Equal(t, yOffset, m.viewport.YOffset, "and the scroll position with it")
+	assert.Equal(t, yOffset, m.viewport.YOffset(), "and the scroll position with it")
 	assert.Equal(t, follow, m.followMode)
 
 	reqs := makeTestRequests(20)
@@ -2518,12 +2512,12 @@ func TestLiveSearch_ReopenOverParkedMatchDoesNotMoveView(t *testing.T) {
 	m2 = clientUpdate(m2, keyRune('g'))
 	m2 = commitSearch(m2, "hit")
 	require.Equal(t, "req-007", m2.cursorID)
-	yOffset2 := m2.viewport.YOffset
+	yOffset2 := m2.viewport.YOffset()
 
 	m2 = clientUpdate(m2, keyRune('/'))
 	assert.Equal(t, "hit", m2.textInput.Value())
 	assert.Equal(t, "req-007", m2.cursorID, "the requests cursor stays on its match")
-	assert.Equal(t, yOffset2, m2.viewport.YOffset)
+	assert.Equal(t, yOffset2, m2.viewport.YOffset())
 }
 
 func TestLiveSearch_ReopenAfterNoMatchMayJump(t *testing.T) {
@@ -2560,19 +2554,19 @@ func TestLiveSearch_SeedApplyDoesNotDestroyTheOrigin(t *testing.T) {
 	m.viewport.SetYOffset(2)
 	m = commitSearch(m, "zzz")
 	require.Equal(t, -1, m.logCursorIdx, "no match: no cursor to seek from later")
-	require.Equal(t, 2, m.viewport.YOffset)
+	require.Equal(t, 2, m.viewport.YOffset())
 
 	m = clientUpdate(m, LogEntryMsg(domain.LogEntry{
 		Timestamp: time.Unix(99, 0), Process: "p", Line: "zzz arrived",
 	}))
-	require.Equal(t, 2, m.viewport.YOffset, "the arrival did not move a parked search")
+	require.Equal(t, 2, m.viewport.YOffset(), "the arrival did not move a parked search")
 
 	m = clientUpdate(m, keyRune('/'))
 	require.Equal(t, "zzz arrived", logCursorLine(t, m), "the seed's apply jumped to the arrival")
-	require.NotEqual(t, 2, m.viewport.YOffset, "...and scrolled the view to it")
+	require.NotEqual(t, 2, m.viewport.YOffset(), "...and scrolled the view to it")
 
-	m = clientUpdate(m, tea.KeyMsg{Type: tea.KeyEscape})
-	assert.Equal(t, 2, m.viewport.YOffset, "esc restores the PRE-seed position")
+	m = clientUpdate(m, tea.KeyPressMsg{Code: tea.KeyEscape})
+	assert.Equal(t, 2, m.viewport.YOffset(), "esc restores the PRE-seed position")
 	assert.Empty(t, m.logSearchQuery)
 	assert.Equal(t, -1, m.logCursorIdx)
 }
@@ -2591,17 +2585,17 @@ func TestLiveSearch_SeedThenEscClearsEverything(t *testing.T) {
 	m.viewport.SetYOffset(2)
 	m = commitSearch(m, "abc")
 	require.Equal(t, 20, m.logCursorIdx)
-	pressOffset := m.viewport.YOffset
+	pressOffset := m.viewport.YOffset()
 	require.NotEqual(t, 2, pressOffset)
 
 	m = clientUpdate(m, keyRune('/'))
 	require.Equal(t, "abc", m.textInput.Value())
-	m = clientUpdate(m, tea.KeyMsg{Type: tea.KeyEscape})
+	m = clientUpdate(m, tea.KeyPressMsg{Code: tea.KeyEscape})
 
 	assert.Empty(t, m.logSearchQuery, "the seeded query does not survive the cancel")
 	assert.Equal(t, -1, m.logCursorIdx)
 	assert.Equal(t, int64(0), m.logCursorSeq)
-	assert.Equal(t, pressOffset, m.viewport.YOffset, "restored to where THIS `/` was pressed")
+	assert.Equal(t, pressOffset, m.viewport.YOffset(), "restored to where THIS `/` was pressed")
 	assert.NotContains(t, m.viewport.View(), "❯")
 }
 
@@ -2618,16 +2612,16 @@ func TestLiveSearch_SeedThenEnterRoundTrips(t *testing.T) {
 	m = clientUpdate(m, keyRune('k'))
 	m.viewport.SetYOffset(2)
 	m = commitSearch(m, "abc")
-	query, seq, yOffset, follow := m.logSearchQuery, m.logCursorSeq, m.viewport.YOffset, m.followMode
+	query, seq, yOffset, follow := m.logSearchQuery, m.logCursorSeq, m.viewport.YOffset(), m.followMode
 
 	m = clientUpdate(m, keyRune('/'))
-	m = clientUpdate(m, tea.KeyMsg{Type: tea.KeyEnter})
+	m = clientUpdate(m, tea.KeyPressMsg{Code: tea.KeyEnter})
 
 	assert.Equal(t, ModeNormal, m.mode)
 	assert.Equal(t, query, m.logSearchQuery)
 	assert.Equal(t, seq, m.logCursorSeq)
 	assert.Equal(t, 20, m.logCursorIdx)
-	assert.Equal(t, yOffset, m.viewport.YOffset)
+	assert.Equal(t, yOffset, m.viewport.YOffset())
 	assert.Equal(t, follow, m.followMode)
 	assert.False(t, m.searchSession.active)
 }
@@ -2641,16 +2635,16 @@ func TestLiveSearch_SeedsPerView(t *testing.T) {
 	m = commitSearch(m, "alpha")
 	require.Equal(t, "alpha", m.logSearchQuery)
 
-	m = clientUpdate(m, tea.KeyMsg{Type: tea.KeyTab})
+	m = clientUpdate(m, tea.KeyPressMsg{Code: tea.KeyTab})
 	require.Equal(t, ViewModeRequests, m.viewMode)
 	m = commitSearch(m, "path/004")
 	require.Equal(t, "path/004", m.requestSearchQuery)
 
 	m = clientUpdate(m, keyRune('/'))
 	assert.Equal(t, "path/004", m.textInput.Value(), "the requests bar seeds the requests term")
-	m = clientUpdate(m, tea.KeyMsg{Type: tea.KeyEnter})
+	m = clientUpdate(m, tea.KeyPressMsg{Code: tea.KeyEnter})
 
-	m = clientUpdate(m, tea.KeyMsg{Type: tea.KeyTab})
+	m = clientUpdate(m, tea.KeyPressMsg{Code: tea.KeyTab})
 	require.Equal(t, ViewModeLogs, m.viewMode)
 	m = clientUpdate(m, keyRune('/'))
 	assert.Equal(t, "alpha", m.textInput.Value(), "the logs bar seeds the logs term")

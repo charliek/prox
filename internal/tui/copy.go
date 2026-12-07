@@ -6,8 +6,8 @@ import (
 	"strings"
 	"time"
 
+	tea "charm.land/bubbletea/v2"
 	"github.com/atotto/clipboard"
-	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/charliek/prox/internal/api"
 	"github.com/charliek/prox/internal/proxy"
@@ -72,7 +72,7 @@ func detailJSONCopyPayload(raw *api.ProxyRequestDetailResponse) ([]byte, error) 
 // handleCopyKey routes y/c/Y in ViewModeRequests and ViewModeRequestDetail, and
 // logs-view y when a /-search cursor is parked (WS10). Textinput modes never
 // reach here (Codex #4 routing).
-func (m *ClientModel) handleCopyKey(msg tea.KeyMsg) (bool, tea.Cmd) {
+func (m *ClientModel) handleCopyKey(msg tea.KeyPressMsg) (bool, tea.Cmd) {
 	switch msg.String() {
 	case "y":
 		return m.handleCopyRequestID()
