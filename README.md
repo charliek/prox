@@ -58,11 +58,19 @@ cd prox
 make build
 ```
 
-### Claude Code / agent skills
+### Agent skills
 
 prox ships a skill that teaches your coding agent to drive the prox CLI (read `prox.yaml`, start/stop processes, tail logs, reach services through the proxy, inspect requests). Install the CLI (above) first, since the skill drives it.
 
-The general route ([`skills`](https://skills.sh)) installs into Claude Code, GitHub Copilot, OpenCode, and other agents:
+For a skill that matches your installed binary, run this offline command after installing or upgrading prox.
+
+```bash
+prox skill install
+```
+
+It writes `~/.agents/skills/prox/` and links `~/.claude/skills/prox` to that copy. Use `--no-claude` if you already use the Claude plugin. For a single checkout, run `prox skill install --project` from its root. Add `--claude` to create the project link too. See the [CLI reference](docs/reference/cli.md#skill-install) for updates, conflicts and JSON output.
+
+You can also install the [same skill](skills/prox/SKILL.md) from GitHub through [skills](https://skills.sh). Choose one installer per destination.
 
 ```bash
 npx skills add charliek/prox
@@ -219,7 +227,7 @@ mise install
 This installs the correct versions of Go and golangci-lint as defined in `.mise.toml`.
 
 Alternatively, install manually:
-- Go 1.27.4+
+- Go 1.27.5+
 - golangci-lint v2 (`brew install golangci-lint` on macOS, or see [install docs](https://golangci-lint.run/docs/welcome/install/))
 
 ```bash

@@ -16,7 +16,7 @@ prox <command> [options]
 | `--verbose, -v` | Enable verbose output |
 | `--version` | Show version information |
 
-**No implicit `:5555` fallback.** Client commands (`status`, `logs`, `stop`, `start`, `restart`, `down`, `attach`, `requests`) discover the running instance from `.prox/prox.state` in the current directory — the single discovery source. A pinned `api.port` in `prox.yaml` is **not** a fallback: `prox up` always writes the state file before it binds the API listener, so a running instance always has one. If no state file is found and `--addr` was not passed explicitly, the command errors instead of silently dialing the compiled-in `127.0.0.1:5555` default — run the command from the project directory, or pass `--addr host:port`. `version`, `up`, `proxy`, and `completion` are unaffected (they never need discovery).
+**No implicit `:5555` fallback.** Client commands (`status`, `logs`, `stop`, `start`, `restart`, `down`, `attach`, `requests`) discover the running instance from `.prox/prox.state` in the current directory — the single discovery source. A pinned `api.port` in `prox.yaml` is **not** a fallback: `prox up` always writes the state file before it binds the API listener, so a running instance always has one. If no state file is found and `--addr` was not passed explicitly, the command errors instead of silently dialing the compiled-in `127.0.0.1:5555` default — run the command from the project directory, or pass `--addr host:port`. `version`, `up`, `proxy`, `skill`, and `completion` are unaffected (they never need discovery).
 
 **Ownership check.** Before acting on a discovered address, client commands probe `GET /api/v1/status` (5s budget) and confirm the responding daemon's project directory is the directory you are standing in (compared by device+inode, so symlinked roots and `/tmp` vs `/private/tmp` match). Without this, a stale `.prox/prox.state` — or two projects pinning the same `api.port` — let `prox status` report another project's processes and `prox down` stop another project's daemon. If another project owns the port, prox refuses and names it:
 
@@ -569,6 +569,50 @@ treated like any other plain private-LAN address, which needs
 `--allow-unencrypted-lan`. See
 [Security](../guides/remote-hub.md#security) in the Remote Proxy Hub guide
 before turning that on, and before running a hub at all.
+
+### skill install
+
+Install the agent skill bundled with this prox binary. The command runs offline
+without a running daemon or a `prox.yaml`. Run it again with the same flags
+after upgrading prox to refresh `SKILL.md` and the API and configuration references.
+
+```bash
+prox skill install                    # user copy and Claude link
+prox skill install --no-claude        # user copy only
+prox skill install --project          # current directory only
+prox skill install --project --claude # include a project Claude link
+```
+
+The user copy lives at `~/.agents/skills/prox/`. By default prox creates a
+relative symlink at `~/.claude/skills/prox` so Claude reads the same files.
+If you use the `prox@prox` marketplace plugin, pass `--no-claude` to avoid
+duplicate `/prox` and `/prox:prox` entries. If you already created the link,
+check its target and remove just that symlink to switch to the plugin.
+
+| Flag | Effect |
+|------|--------|
+| `--project` | Write `./.agents/skills/prox/` in the current directory. Leave Claude untouched by default. |
+| `--claude` | Also link `./.claude/skills/prox` for a project install. Already enabled for user installs. |
+| `--no-claude` | Skip the link, leaving any existing link in place. Mutually exclusive with `--claude`. |
+| `--force` | Replace unmanaged entries at the selected destinations, including entire directories. Replacing a symlink leaves its target intact. |
+| `--json` | Print one JSON object on stdout for success or failure. |
+
+Prox records ownership in `.prox-managed`. A refresh replaces local edits
+to managed files. Unmarked copies (including installs from `npx skills add charliek/prox`),
+extra files and foreign links require `--force`. Back up custom files before
+switching installers. Even with `--force`, prox refuses overlapping destinations
+and symlinked project parents. User installs support symlinked dotfile directories.
+
+With `--json`, success includes `skill` (always `prox`), `version` (the CLI version),
+`scope` (`user` or `project`), `dir` (absolute skill directory), and `files`
+(relative paths excluding the marker). `status` is `installed` for a fresh install,
+`updated` for a refresh or link repair, or `unchanged` when no writes were needed.
+`link` (absolute path) and `target` (relative symlink text) appear only when
+linking. An optional `note` reports plugin overlap or a backup cleanup warning.
+
+Success and bare `prox skill` help exit `0`. Installation failures exit `1`
+and usage errors exit `2`. JSON errors contain `error.kind` (`internal` or
+`usage`, respectively) and a human-readable `error.message`.
 
 ### version
 
