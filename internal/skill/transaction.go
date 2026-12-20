@@ -1,0 +1,186 @@
+package skill
+
+import (
+	"crypto/rand"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+)
+
+// Each destination gets a private workspace beside the physical skills
+// directory. Scanners never see a partial skill or a previous backup.
+type destination struct {
+	path, parent string // logical leaf and physical skills directory
+	project      bool
+	before       os.FileInfo
+	skip         bool
+
+	root       *os.Root
+	work, slot string // relative to root
+	saved      bool
+	installed  os.FileInfo
+}
+
+func (d *destination) physical() string { return filepath.Join(d.parent, "prox") }
+
+func commit(dir, link *destination, files map[string][]byte, res *Result) (err error) {
+	var pending []*destination
+	for _, d := range []*destination{dir, link} {
+		if d == nil || d.skip {
+			continue
+		}
+		if err := d.prepare(); err != nil {
+			return err
+		}
+		defer d.finish(&err, res)
+		pending = append(pending, d)
+		next := filepath.Join(d.work, "new")
+		if d == dir {
+			err = d.stage(next, files)
+		} else {
+			err = d.root.Symlink(res.Target, next)
+		}
+		if err != nil {
+			return err
+		}
+	}
+	for _, d := range pending {
+		if err := d.swap(); err != nil {
+			return err
+		}
+	}
+	if res.Link != "" && !sameDir(res.Dir, res.Link) {
+		return fmt.Errorf("%s does not resolve to %s", res.Link, res.Dir)
+	}
+	return nil
+}
+
+func (d *destination) prepare() error {
+	// Pin writes beneath the checkout even if a project parent changes
+	// after preflight. User dotfiles may deliberately live elsewhere.
+	base := filepath.Dir(d.parent)
+	if d.project {
+		project, err := os.OpenRoot(filepath.Dir(base))
+		if err != nil {
+			return err
+		}
+		defer project.Close()
+		if err := project.MkdirAll(filepath.Base(base), 0o755); err != nil {
+			return err
+		}
+		d.root, err = project.OpenRoot(filepath.Base(base))
+		if err != nil {
+			return err
+		}
+	} else {
+		if err := os.MkdirAll(base, 0o755); err != nil {
+			return err
+		}
+		var err error
+		d.root, err = os.OpenRoot(base)
+		if err != nil {
+			return err
+		}
+	}
+	skills := filepath.Base(d.parent)
+	d.slot = filepath.Join(skills, "prox")
+	d.work = ".prox-install-" + rand.Text()
+	if err := d.root.MkdirAll(skills, 0o755); err != nil {
+		_ = d.root.Close()
+		return err
+	}
+	if err := d.root.Mkdir(d.work, 0o700); err != nil {
+		_ = d.root.Close()
+		return err
+	}
+	return nil
+}
+
+func (d *destination) stage(next string, files map[string][]byte) error {
+	for name, data := range files {
+		path := filepath.Join(next, name)
+		if err := d.root.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			return err
+		}
+		if err := d.root.WriteFile(path, data, 0o644); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (d *destination) swap() error {
+	info, err := d.root.Lstat(d.slot)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	if d.before != nil {
+		if info == nil || !os.SameFile(d.before, info) {
+			return fmt.Errorf("%s changed during install", d.path)
+		}
+		if err := d.root.Rename(d.slot, filepath.Join(d.work, "old")); err != nil {
+			return err
+		}
+		d.saved = true
+	} else if info != nil {
+		return fmt.Errorf("%s appeared during install", d.path)
+	}
+	next := filepath.Join(d.work, "new")
+	staged, err := d.root.Lstat(next)
+	if err != nil {
+		return err
+	}
+	if err := d.root.Rename(next, d.slot); err != nil {
+		return err
+	}
+	d.installed = staged
+	actual, err := os.Lstat(d.path)
+	if err != nil || !os.SameFile(actual, staged) {
+		return fmt.Errorf("cannot verify installed entry at %s", d.path)
+	}
+	return nil
+}
+
+// finish runs in reverse order. Never clean up a workspace containing the
+// only remaining copy of a previous install after a failed restore.
+func (d *destination) finish(opErr *error, res *Result) {
+	defer d.root.Close()
+	work := filepath.Join(d.root.Name(), d.work)
+	if *opErr != nil {
+		if err := d.restore(); err != nil {
+			*opErr = errors.Join(*opErr, fmt.Errorf("rollback failed for %s, recover from %s: %w", d.path, work, err))
+			return
+		}
+	}
+	if err := d.root.RemoveAll(d.work); err != nil {
+		warning := fmt.Errorf("cannot clean up %s: %w", work, err)
+		if *opErr != nil {
+			*opErr = errors.Join(*opErr, warning)
+		} else {
+			if res.Note != "" {
+				res.Note += " "
+			}
+			res.Note += warning.Error()
+		}
+	}
+}
+
+func (d *destination) restore() error {
+	if d.installed != nil {
+		actual, err := d.root.Lstat(d.slot)
+		if err == nil && !os.SameFile(actual, d.installed) {
+			return fmt.Errorf("destination changed after install")
+		}
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+		if err := d.root.Rename(d.slot, filepath.Join(d.work, "new")); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+	}
+	if d.saved {
+		return d.root.Rename(filepath.Join(d.work, "old"), d.slot)
+	}
+	return nil
+}

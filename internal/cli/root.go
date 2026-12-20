@@ -132,6 +132,10 @@ func Execute() {
 	}
 
 	if err := rootCmd.Execute(); err != nil {
+		var failure *skillError
+		if errors.As(err, &failure) {
+			os.Exit(failure.report())
+		}
 		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
 		os.Exit(1)
 	}
