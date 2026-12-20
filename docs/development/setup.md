@@ -2,7 +2,7 @@
 
 ## Prerequisites
 
-- Go 1.27.4 or later
+- Go 1.27.5 or later
 - mise (optional, for version management)
 
 ## Clone and Build
