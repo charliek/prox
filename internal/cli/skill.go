@@ -4,7 +4,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"slices"
+	"strconv"
+	"strings"
 
 	"github.com/spf13/cobra"
 
@@ -37,7 +38,18 @@ func init() {
 	group.PersistentFlags().BoolVar(&asJSON, "json", false, "print one JSON result or error")
 	group.SetFlagErrorFunc(func(cmd *cobra.Command, _ error) error {
 		// Parsing can stop before --json. Never echo a malformed flag or its value.
-		asJSON = asJSON || slices.Contains(os.Args[1:], "--json")
+		for _, arg := range os.Args[1:] {
+			if arg == "--" {
+				break
+			}
+			if arg == "--json" {
+				asJSON = true
+			} else if value, ok := strings.CutPrefix(arg, "--json="); ok {
+				if enabled, err := strconv.ParseBool(value); err == nil {
+					asJSON = enabled
+				}
+			}
+		}
 		return usage("invalid flags, see " + cmd.CommandPath() + " --help")
 	})
 	install := &cobra.Command{

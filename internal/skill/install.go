@@ -104,7 +104,7 @@ func Install(base string, opts Options) (Result, error) {
 	if dir.before == nil && (link == nil || link.before == nil) {
 		res.Status = "installed"
 	}
-	err = commit(dir, link, files, &res)
+	err = commit(dir, link, files, &res, opts.Force)
 	return res, err
 }
 

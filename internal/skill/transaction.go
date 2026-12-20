@@ -24,7 +24,7 @@ type destination struct {
 
 func (d *destination) physical() string { return filepath.Join(d.parent, "prox") }
 
-func commit(dir, link *destination, files map[string][]byte, res *Result) (err error) {
+func commit(dir, link *destination, files map[string][]byte, res *Result, force bool) (err error) {
 	var pending []*destination
 	for _, d := range []*destination{dir, link} {
 		if d == nil || d.skip {
@@ -52,6 +52,14 @@ func commit(dir, link *destination, files map[string][]byte, res *Result) (err e
 	}
 	if res.Link != "" && !sameDir(res.Dir, res.Link) {
 		return fmt.Errorf("%s does not resolve to %s", res.Link, res.Dir)
+	}
+	// A writer can add a file after preflight without changing the directory
+	// inode. Check the tree we actually moved before discarding either backup.
+	if dir.saved && !force {
+		old := destination{path: filepath.Join(dir.root.Name(), dir.work, "old"), before: dir.before}
+		if managed, _ := old.inspectFiles(files); !managed {
+			return dir.conflict()
+		}
 	}
 	return nil
 }

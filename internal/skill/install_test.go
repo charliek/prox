@@ -189,7 +189,7 @@ func TestRollback(t *testing.T) {
 		require.NoError(t, err)
 		// Fail verification after both real renames have succeeded.
 		res := Result{Dir: dir.path, Link: link.path, Target: "wrong"}
-		err = commit(dir, link, map[string][]byte{"SKILL.md": []byte("new")}, &res)
+		err = commit(dir, link, map[string][]byte{"SKILL.md": []byte("new")}, &res, true)
 		require.ErrorContains(t, err, "does not resolve")
 		for _, dot := range []string{".agents", ".claude"} {
 			got, err := os.ReadFile(filepath.Join(home, dot, "skills", "prox"))
@@ -226,4 +226,34 @@ func TestRollbackPreservesBackupOnConflict(t *testing.T) {
 	got, readErr := os.ReadFile(d.path)
 	require.NoError(t, readErr)
 	require.Equal(t, "other", string(got))
+}
+
+func TestRefreshRechecksSavedTree(t *testing.T) {
+	base := t.TempDir()
+	res := install(t, base, Options{}, "installed")
+	dir, err := inspectDestination(base, ".agents", false)
+	require.NoError(t, err)
+	link, err := inspectDestination(base, ".claude", false)
+	require.NoError(t, err)
+	res.Link, res.Target = link.path, "../../.agents/skills/prox"
+	files := map[string][]byte{marker: []byte("managed by prox skill install (next)\n")}
+	for _, name := range res.Files {
+		files[name], err = prox.Skills.ReadFile("skills/prox/" + name)
+		require.NoError(t, err)
+	}
+	managed, current := dir.inspectFiles(files)
+	require.True(t, managed)
+	require.False(t, current)
+
+	// A file added after preflight leaves the directory inode unchanged.
+	custom := filepath.Join(res.Dir, "custom")
+	require.NoError(t, os.WriteFile(custom, []byte("mine"), 0o600))
+	err = commit(dir, link, files, &res, false)
+	require.ErrorContains(t, err, "--force")
+	got, err := os.ReadFile(custom)
+	require.NoError(t, err)
+	require.Equal(t, "mine", string(got))
+	_, err = os.Lstat(res.Link)
+	require.ErrorIs(t, err, os.ErrNotExist)
+	noTemps(t, base)
 }

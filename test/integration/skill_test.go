@@ -50,6 +50,17 @@ func TestSkillCLI(t *testing.T) {
 		failure := object(2, args...)
 		require.Equal(t, "usage", failure["error"].(map[string]any)["kind"])
 	}
+	for _, args := range [][]string{{"--bad", "--json=true"}, {"install", "--bad", "--json=1"}} {
+		out, stderr := run(2, args...)
+		require.Empty(t, stderr)
+		require.True(t, json.Valid([]byte(out)))
+		require.Contains(t, out, `"kind":"usage"`)
+	}
+	for _, args := range [][]string{{"install", "--bad", "--", "--json"}, {"install", "--json", "--bad", "--json=false"}} {
+		out, stderr := run(2, args...)
+		require.Empty(t, out)
+		require.Contains(t, stderr, "invalid flags")
+	}
 	require.NoDirExists(t, filepath.Join(home, ".agents"))
 	first := object(0, "install", "--no-claude")
 	require.Equal(t, "installed", first["status"])
