@@ -2,6 +2,26 @@
 
 All notable changes to this project will be documented in this file.
 
+## v0.5.1
+
+Offline bundled agent skill installation (`prox skill install`) following the
+shared CLI skill convention, plus a Go toolchain bump for CI security checks.
+
+### Added
+
+- **Bundled agent skill installer (`prox skill install`)** (#129): embeds
+  `skills/prox/` directly in the `prox` binary and installs/refreshes a single
+  managed copy at `~/.agents/skills/prox/` (`.prox-managed` marker) with a
+  per-skill relative symlink at `~/.claude/skills/prox`. Supports
+  `--no-claude`, `--project`, `--claude`, `--force`, and `--json`, with
+  four-phase preflight, `os.Root` project confinement, post-move backup
+  recheck, two-destination rollback, and Claude plugin overlap advisory.
+
+### Changed
+
+- **Go toolchain** (#129): pinned Go `1.27.5` to clear standard library
+  vulnerability findings in `govulncheck`.
+
 ## v0.5.0
 
 The packaging-and-platform release. prox now ships Arch Linux packages
