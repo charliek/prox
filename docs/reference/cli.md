@@ -626,8 +626,9 @@ prox skill status --json
 
 With `--json`, the object holds `cli` (always `prox`), `version` (this binary's),
 `scope`, `skills` (a list with one entry), and `update` and `remove`, the
-commands to run for each as lists of arguments. `update` keeps the Claude link
-as it is, so it includes `--no-claude` when there is none. The entry holds:
+commands to run for each as lists of arguments. For an installed copy, `update`
+keeps the Claude link as it is: it includes `--no-claude` when a user copy has
+none, and `--claude` when a project copy has one. The entry holds:
 
 | Field | Meaning |
 |-------|---------|
@@ -636,10 +637,11 @@ as it is, so it includes `--no-claude` when there is none. The entry holds:
 | `link` | The Claude link, when there is one and it leads to `dir`. |
 | `installed_version` | The prox version that wrote the copy. Managed copies only. |
 | `edited` | Whether the files changed since. `null` when an older prox wrote them and that can't be told. Managed copies only. |
-| `outdated` | Whether this prox ships other files than it last wrote. Managed copies only. |
+| `outdated` | Whether this prox ships other files than it last wrote, or, for a copy from before the SHA-256, than is there. Managed copies only. |
 
 `.prox-managed` holds the version and a SHA-256 over the installed files, so
-other tools can check for edits without running prox. The
+other tools can check for edits without running prox. Copies from versions
+before these commands lack the SHA-256 until the next install. The
 [shared convention](https://github.com/charliek/agent-skills/blob/main/skills/cli-skills/SKILL.md)
 defines both.
 
