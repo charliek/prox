@@ -33,7 +33,7 @@ func commit(dir, link *destination, files map[string][]byte, res *Result, force 
 		if err := d.prepare(); err != nil {
 			return err
 		}
-		defer d.finish(&err, res)
+		defer d.finish(&err, &res.Note)
 		pending = append(pending, d)
 		next := filepath.Join(d.work, "new")
 		if d == dir {
@@ -119,20 +119,8 @@ func (d *destination) stage(next string, files map[string][]byte) error {
 }
 
 func (d *destination) swap() error {
-	info, err := d.root.Lstat(d.slot)
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
+	if err := d.moveAside(); err != nil {
 		return err
-	}
-	if d.before != nil {
-		if info == nil || !os.SameFile(d.before, info) {
-			return fmt.Errorf("%s changed during install", d.path)
-		}
-		if err := d.root.Rename(d.slot, filepath.Join(d.work, "old")); err != nil {
-			return err
-		}
-		d.saved = true
-	} else if info != nil {
-		return fmt.Errorf("%s appeared during install", d.path)
 	}
 	next := filepath.Join(d.work, "new")
 	staged, err := d.root.Lstat(next)
@@ -150,9 +138,32 @@ func (d *destination) swap() error {
 	return nil
 }
 
+// moveAside takes the entry seen before out of the skills directory, if there
+// was one, and checks that it is still that entry.
+func (d *destination) moveAside() error {
+	info, err := d.root.Lstat(d.slot)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	if d.before == nil {
+		if info != nil {
+			return fmt.Errorf("%s appeared while prox was changing it", d.path)
+		}
+		return nil
+	}
+	if info == nil || !os.SameFile(d.before, info) {
+		return fmt.Errorf("%s changed while prox was changing it", d.path)
+	}
+	if err := d.root.Rename(d.slot, filepath.Join(d.work, "old")); err != nil {
+		return err
+	}
+	d.saved = true
+	return nil
+}
+
 // finish runs in reverse order. Never clean up a workspace containing the
 // only remaining copy of a previous install after a failed restore.
-func (d *destination) finish(opErr *error, res *Result) {
+func (d *destination) finish(opErr *error, note *string) {
 	defer d.root.Close()
 	work := filepath.Join(d.root.Name(), d.work)
 	if *opErr != nil {
@@ -166,10 +177,10 @@ func (d *destination) finish(opErr *error, res *Result) {
 		if *opErr != nil {
 			*opErr = errors.Join(*opErr, warning)
 		} else {
-			if res.Note != "" {
-				res.Note += " "
+			if *note != "" {
+				*note += " "
 			}
-			res.Note += warning.Error()
+			*note += warning.Error()
 		}
 	}
 }
@@ -188,6 +199,13 @@ func (d *destination) restore() error {
 		}
 	}
 	if d.saved {
+		// Renaming a link replaces a file. Something that appeared here since
+		// is not ours to replace.
+		if _, err := d.root.Lstat(d.slot); err == nil {
+			return fmt.Errorf("something else is at the destination now")
+		} else if !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
 		return d.root.Rename(filepath.Join(d.work, "old"), d.slot)
 	}
 	return nil

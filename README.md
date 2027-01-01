@@ -68,7 +68,7 @@ For a skill that matches your installed binary, run this offline command after i
 prox skill install
 ```
 
-It writes `~/.agents/skills/prox/` and links `~/.claude/skills/prox` to that copy. Use `--no-claude` if you already use the Claude plugin. For a single checkout, run `prox skill install --project` from its root. Add `--claude` to create the project link too. See the [CLI reference](docs/reference/cli.md#skill-install) for updates, conflicts and JSON output.
+It writes `~/.agents/skills/prox/` and links `~/.claude/skills/prox` to that copy. Use `--no-claude` if you already use the Claude plugin. For a single checkout, run `prox skill install --project` from its root. Add `--claude` to create the project link too. `prox skill status` shows whether the copy was edited or is outdated, and `prox skill uninstall` removes it. See the [CLI reference](docs/reference/cli.md#skill-install) for updates, conflicts and JSON output.
 
 You can also install the [same skill](skills/prox/SKILL.md) from GitHub through [skills](https://skills.sh). Choose one installer per destination.
 
