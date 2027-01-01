@@ -211,6 +211,24 @@ func TestUninstallSharedFolder(t *testing.T) {
 	require.DirExists(t, filepath.Dir(res.Dir))
 }
 
+// Without the link, install never looks at .claude. Neither may these fail on it.
+func TestUnusableClaudeLayout(t *testing.T) {
+	base, outside := t.TempDir(), t.TempDir()
+	theirs := filepath.Join(outside, "skills", "prox")
+	require.NoError(t, os.MkdirAll(filepath.Dir(theirs), 0o755))
+	require.NoError(t, os.Symlink(filepath.Join(base, ".agents", "skills", "prox"), theirs))
+	require.NoError(t, os.Symlink(outside, filepath.Join(base, ".claude")))
+	res := install(t, base, Options{Project: true}, "installed")
+	_, e := status(t, base, true)
+	require.Equal(t, stateManaged, e.State)
+	require.Empty(t, e.Link)
+	_, err := Uninstall(base, true, false)
+	require.NoError(t, err)
+	require.NoDirExists(t, res.Dir)
+	_, err = os.Lstat(theirs)
+	require.NoError(t, err, "removed a link outside the project")
+}
+
 func TestUninstallRollback(t *testing.T) {
 	home := t.TempDir()
 	res := install(t, home, Options{Link: true}, "installed")

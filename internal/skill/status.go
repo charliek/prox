@@ -195,8 +195,12 @@ func destinations(base string, project bool) (dir, link *destination, err error)
 	if dir, err = inspectDestination(base, ".agents", project); err != nil {
 		return nil, nil, err
 	}
-	link, err = inspectDestination(base, ".claude", project)
-	return dir, link, err
+	// An install without the link never looks at .claude, so a layout there
+	// that prox can't use must not stand in the way of its own copy.
+	if link, err = inspectDestination(base, ".claude", project); err != nil {
+		link = &destination{}
+	}
+	return dir, link, nil
 }
 
 // leadsTo reports whether d is a link to dir, or to where dir would be.
