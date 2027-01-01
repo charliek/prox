@@ -217,7 +217,7 @@ func TestRollbackPreservesBackupOnConflict(t *testing.T) {
 	require.NoError(t, os.Rename(d.path, filepath.Join(base, "moved")))
 	require.NoError(t, os.WriteFile(d.path, []byte("other"), 0o600))
 	err = os.ErrInvalid
-	d.finish(&err, &res)
+	d.finish(&err, &res.Note)
 	require.ErrorIs(t, err, os.ErrInvalid)
 	require.ErrorContains(t, err, "rollback failed")
 	backup := filepath.Join(base, ".agents", d.work)

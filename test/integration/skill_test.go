@@ -44,7 +44,7 @@ func TestSkillCLI(t *testing.T) {
 	}
 	help, _ := run(0)
 	require.Contains(t, help, "install")
-	for _, args := range [][]string{{"secret"}, {"install", "secret"}, {"install", "--secret"}, {"install", "--project=secret"}, {"install", "--claude", "--no-claude"}} {
+	for _, args := range [][]string{{"secret"}, {"install", "secret"}, {"install", "--secret"}, {"install", "--project=secret"}, {"install", "--claude", "--no-claude"}, {"status", "secret"}, {"status", "--force"}, {"uninstall", "secret"}} {
 		out, stderr := run(2, args...)
 		require.NotContains(t, out+stderr, "secret")
 		failure := object(2, args...)
@@ -96,4 +96,35 @@ func TestSkillCLI(t *testing.T) {
 	out, _ := run(0, "install", "--force")
 	require.Contains(t, out, "updated")
 	require.NoFileExists(t, extra)
+
+	reported := func(args ...string) map[string]any {
+		t.Helper()
+		report := object(0, append([]string{"status"}, args...)...)
+		require.Equal(t, "prox", report["cli"])
+		return report["skills"].([]any)[0].(map[string]any)
+	}
+	entry := reported()
+	require.Equal(t, "managed", entry["state"])
+	require.Equal(t, false, entry["edited"])
+	require.Equal(t, false, entry["outdated"])
+	require.Equal(t, first["version"], entry["installed_version"])
+	require.Equal(t, withLink["link"], entry["link"])
+	require.Equal(t, "project", object(0, "status", "--project")["scope"])
+
+	require.NoError(t, os.WriteFile(filepath.Join(home, ".agents", "skills", "prox", "SKILL.md"), []byte("mine"), 0o600))
+	require.Equal(t, true, reported()["edited"])
+	out, _ = run(0, "status")
+	require.Contains(t, out, "edited")
+	conflict = object(1, "uninstall")["error"].(map[string]any)
+	require.Contains(t, conflict["message"], "--force")
+	gone := object(0, "uninstall", "--force")["skills"].([]any)[0].(map[string]any)
+	require.Equal(t, "removed", gone["status"])
+	require.Equal(t, withLink["link"], gone["link"])
+	require.Equal(t, "missing", reported()["state"])
+	require.NotContains(t, reported(), "edited")
+	out, _ = run(0, "uninstall")
+	require.Contains(t, out, "not installed")
+	require.Equal(t, "managed", reported("--project")["state"])
+	object(0, "uninstall", "--project")
+	require.NoFileExists(t, filepath.Join(project, ".agents", "skills", "prox", "SKILL.md"))
 }

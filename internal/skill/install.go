@@ -3,6 +3,7 @@ package skill
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -18,6 +19,11 @@ import (
 )
 
 const marker = ".prox-managed"
+
+const (
+	markerPrefix = "managed by prox skill install ("
+	markerSuffix = ")\n"
+)
 
 type Options struct {
 	Project, Link, Force bool
@@ -44,20 +50,11 @@ func Install(base string, opts Options) (Result, error) {
 	if !filepath.IsAbs(base) {
 		return res, fmt.Errorf("%s installation requires an absolute base directory", res.Scope)
 	}
-	files := map[string][]byte{marker: []byte("managed by prox skill install (" + res.Version + ")\n")}
-	const root = "skills/prox"
-	err := fs.WalkDir(prox.Skills, root, func(path string, entry fs.DirEntry, err error) error {
-		if err != nil || entry.IsDir() {
-			return err
-		}
-		name := strings.TrimPrefix(path, root+"/")
-		res.Files = append(res.Files, name)
-		files[name], err = prox.Skills.ReadFile(path)
-		return err
-	})
+	files, names, err := bundled()
 	if err != nil {
 		return res, err
 	}
+	res.Files = names
 
 	dir, err := inspectDestination(base, ".agents", opts.Project)
 	if err != nil {
@@ -106,6 +103,29 @@ func Install(base string, opts Options) (Result, error) {
 	}
 	err = commit(dir, link, files, &res, opts.Force)
 	return res, err
+}
+
+// bundled returns what an install writes, the marker included, and the names
+// of the skill's own files.
+func bundled() (files map[string][]byte, names []string, err error) {
+	const root = "skills/prox"
+	files = make(map[string][]byte)
+	sums := make(map[string][sha256.Size]byte)
+	err = fs.WalkDir(prox.Skills, root, func(path string, entry fs.DirEntry, err error) error {
+		if err != nil || entry.IsDir() {
+			return err
+		}
+		name := strings.TrimPrefix(path, root+"/")
+		names = append(names, name)
+		files[name], err = prox.Skills.ReadFile(path)
+		sums[name] = sha256.Sum256(files[name])
+		return err
+	})
+	if err != nil {
+		return nil, nil, err
+	}
+	files[marker] = []byte(markerPrefix + version.Version + markerSuffix + fingerprintLine(fingerprint(sums)))
+	return files, names, nil
 }
 
 // Resolve only the parents. Following an existing leaf here would mistake
@@ -219,7 +239,7 @@ func (d *destination) inspectFiles(files map[string][]byte) (managed, current bo
 			return err
 		}
 		if name == marker {
-			managed = bytes.HasPrefix(got, []byte("managed by prox skill install (")) && bytes.HasSuffix(got, []byte(")\n"))
+			managed = ownMarker(got)
 		}
 		if bytes.Equal(got, want) {
 			matched++
@@ -227,6 +247,10 @@ func (d *destination) inspectFiles(files map[string][]byte) (managed, current bo
 		return nil
 	})
 	return managed && err == nil, err == nil && matched == len(files)
+}
+
+func ownMarker(data []byte) bool {
+	return bytes.HasPrefix(data, []byte(markerPrefix)) && bytes.HasSuffix(data, []byte(markerSuffix))
 }
 
 func readRegular(path string, limit int64, flags int) ([]byte, error) {
