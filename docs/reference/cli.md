@@ -614,6 +614,66 @@ Success and bare `prox skill` help exit `0`. Installation failures exit `1`
 and usage errors exit `2`. JSON errors contain `error.kind` (`internal` or
 `usage`, respectively) and a human-readable `error.message`.
 
+### skill status
+
+Show what is installed at `~/.agents/skills/prox/`, without changing anything.
+
+```bash
+prox skill status            # user copy
+prox skill status --project  # ./.agents/skills/prox
+prox skill status --json
+```
+
+With `--json`, the object holds `cli` (always `prox`), `version` (this binary's),
+`scope`, `skills` (a list with one entry), and `update` and `remove`, the
+commands to run for each as lists of arguments. For an installed copy, `update`
+keeps the Claude link as it is: it includes `--no-claude` when a user copy has
+none, and `--claude` when a project copy has one. The entry holds:
+
+| Field | Meaning |
+|-------|---------|
+| `skill`, `dir` | `prox`, and the absolute skill directory. |
+| `state` | `managed` (prox wrote it), `missing`, or `unmanaged` (something else is there). |
+| `link` | The Claude link, when there is one and it leads to `dir`. |
+| `installed_version` | The prox version that wrote the copy. Managed copies only. |
+| `edited` | Whether the files changed since. `null` when an older prox wrote them and that can't be told. Managed copies only. |
+| `outdated` | Whether this prox ships other files than it last wrote, or, for a copy from before the SHA-256, than is there. Managed copies only. |
+
+`.prox-managed` holds the version and a SHA-256 over the installed files, so
+other tools can check for edits without running prox. Copies from versions
+before these commands lack the SHA-256 until the next install. The
+[shared convention](https://github.com/charliek/agent-skills/blob/main/skills/cli-skills/SKILL.md)
+defines both.
+
+It exits `0` whatever it finds, and `1` only when it can't look.
+
+### skill uninstall
+
+Remove the copy that `prox skill install` wrote, and the Claude link to it.
+
+```bash
+prox skill uninstall
+prox skill uninstall --project
+```
+
+| Flag | Effect |
+|------|--------|
+| `--project` | Remove `./.agents/skills/prox/` and its link in the current directory. |
+| `--force` | Remove a copy that was edited, or that might have been, with any files prox can't read. |
+| `--json` | Print one JSON object on stdout for success or failure. |
+
+A copy that prox did not write stays, even with `--force`, and the command exits
+`1`. A Claude link that leads elsewhere stays too. With `--json`, each entry in
+`skills` has `skill`, `dir`, `status` (`removed` or `absent`) and, when a link was
+removed, `link`. Nothing to remove exits `0`.
+
+Without `--force`, prox deletes only the paths it checked. A file that another
+program adds to the folder in that moment stays, and `note` says where. `note`
+reports any other cleanup warning too. If the uninstall itself fails, the
+warning is part of the error instead.
+
+Success exits `0`, a failed uninstall `1` and a usage error `2`.
+
 ### version
 
 Show version information.
