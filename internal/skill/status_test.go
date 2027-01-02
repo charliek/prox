@@ -29,14 +29,14 @@ func TestFingerprintVector(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "references", "a.md"), []byte("world\n"), 0o644))
 	require.NoError(t, os.WriteFile(filepath.Join(dir, marker), []byte(oldMarker), 0o644))
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "references", ".DS_Store"), nil, 0o644))
-	got, err := treeFingerprint(dir)
+	got, _, err := readTree(dir)
 	require.NoError(t, err)
 	require.Equal(t, want, got)
 	require.Equal(t, want, fingerprint(map[string][sha256.Size]byte{
 		"references/a.md": sha256.Sum256([]byte("world\n")), "SKILL.md": sha256.Sum256([]byte("hello\n")),
 	}))
 	require.NoError(t, os.Symlink("SKILL.md", filepath.Join(dir, "link")))
-	got, err = treeFingerprint(dir)
+	got, _, err = readTree(dir)
 	require.NoError(t, err)
 	require.Empty(t, got)
 }
@@ -84,7 +84,7 @@ func TestStatus(t *testing.T) {
 
 	// An earlier version's files, as that version wrote them.
 	require.NoError(t, os.WriteFile(skillFile, []byte("earlier"), 0o644))
-	sum, err := treeFingerprint(res.Dir)
+	sum, _, err := readTree(res.Dir)
 	require.NoError(t, err)
 	require.NoError(t, os.WriteFile(mark, []byte(oldMarker+fingerprintLine(sum)), 0o644))
 	_, e = status(t, home, false)
@@ -186,6 +186,13 @@ func TestUninstall(t *testing.T) {
 		})
 	}
 
+	// With --force, a file that can't be read is no reason to keep the copy.
+	install(t, home, Options{}, "installed")
+	require.NoError(t, os.WriteFile(filepath.Join(res.Dir, "locked"), nil, 0))
+	_, err = Uninstall(home, false, false)
+	require.Error(t, err)
+	remove(t, home, true, "removed")
+
 	require.NoError(t, os.MkdirAll(res.Dir, 0o755))
 	require.NoError(t, os.WriteFile(filepath.Join(res.Dir, "SKILL.md"), []byte("theirs"), 0o644))
 	for _, force := range []bool{false, true} {
@@ -247,4 +254,37 @@ func TestUninstallRollback(t *testing.T) {
 	require.True(t, sameDir(res.Dir, res.Link))
 	noTemps(t, home)
 	install(t, home, Options{Link: true}, "unchanged")
+}
+
+// A program with the folder open can add a file after the last look at it.
+func TestUninstallKeepsWhatCameLate(t *testing.T) {
+	for _, late := range []bool{false, true} {
+		home := t.TempDir()
+		res := install(t, home, Options{}, "installed")
+		// Neither counts as an edit, so both go with the copy.
+		require.NoError(t, os.WriteFile(filepath.Join(res.Dir, "references", ".DS_Store"), nil, 0o644))
+		require.NoError(t, os.Mkdir(filepath.Join(res.Dir, "empty"), 0o755))
+		dir, _, err := destinations(home, false)
+		require.NoError(t, err)
+		require.NoError(t, dir.prepare())
+		require.NoError(t, dir.moveAside())
+		work := filepath.Join(dir.root.Name(), dir.work)
+		old := destination{path: filepath.Join(work, "old"), before: dir.before}
+		dir.checked, err = old.removable(false)
+		require.NoError(t, err)
+		notes := filepath.Join(old.path, "references", "notes")
+		if late {
+			require.NoError(t, os.WriteFile(notes, []byte("keep"), 0o644))
+		}
+		var note string
+		dir.finish(&err, &note)
+		require.NoError(t, err)
+		if late {
+			require.Contains(t, note, work)
+			require.FileExists(t, notes)
+		} else {
+			require.Empty(t, note)
+			noTemps(t, home)
+		}
+	}
 }
