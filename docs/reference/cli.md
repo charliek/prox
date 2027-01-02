@@ -659,13 +659,17 @@ prox skill uninstall --project
 | Flag | Effect |
 |------|--------|
 | `--project` | Remove `./.agents/skills/prox/` and its link in the current directory. |
-| `--force` | Remove a copy that was edited, or that might have been. |
+| `--force` | Remove a copy that was edited, or that might have been, with any files prox can't read. |
 | `--json` | Print one JSON object on stdout for success or failure. |
 
 A copy that prox did not write stays, even with `--force`, and so does a Claude
 link that leads elsewhere. With `--json`, each entry in `skills` has `skill`,
 `dir`, `status` (`removed` or `absent`) and, when a link was removed, `link`.
-An optional `note` reports a cleanup warning. Nothing to remove exits `0`.
+Nothing to remove exits `0`.
+
+Without `--force`, prox deletes only the files it checked. One that another
+program adds to the folder in that moment stays, and `note` says where. `note`
+reports any other cleanup warning too.
 
 ### version
 
