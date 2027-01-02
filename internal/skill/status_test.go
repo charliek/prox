@@ -273,8 +273,15 @@ func TestUninstallKeepsWhatCameLate(t *testing.T) {
 		dir.checked, err = old.removable(false)
 		require.NoError(t, err)
 		notes := filepath.Join(old.path, "references", "notes")
+		outside := filepath.Join(home, ".agents", "references")
 		if late {
 			require.NoError(t, os.WriteFile(notes, []byte("keep"), 0o644))
+			// Nor does a link that came late lead out of the copy.
+			require.NoError(t, os.Mkdir(outside, 0o755))
+			require.NoError(t, os.WriteFile(filepath.Join(outside, ".DS_Store"), nil, 0o644))
+			require.NoError(t, os.Remove(filepath.Join(old.path, "empty")))
+			require.NoError(t, os.Symlink(outside, filepath.Join(old.path, "empty")))
+			dir.checked = append(dir.checked, "empty/.DS_Store")
 		}
 		var note string
 		dir.finish(&err, &note)
@@ -282,6 +289,7 @@ func TestUninstallKeepsWhatCameLate(t *testing.T) {
 		if late {
 			require.Contains(t, note, work)
 			require.FileExists(t, notes)
+			require.FileExists(t, filepath.Join(outside, ".DS_Store"))
 		} else {
 			require.Empty(t, note)
 			noTemps(t, home)

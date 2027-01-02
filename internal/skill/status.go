@@ -331,14 +331,13 @@ func fingerprint(sums map[string][sha256.Size]byte) string {
 }
 
 // readTree returns the fingerprint of the files under root, or "" when
-// something there is not a plain file that prox could have written. paths is
-// everything it found, relative to root and with root itself as ".", each
-// directory before what it holds.
+// something there is not a plain file that prox could have written. paths
+// is everything it found under root, each directory before what it holds.
 func readTree(root string) (sum string, paths []string, err error) {
 	sums := make(map[string][sha256.Size]byte)
 	foreign := errors.New("not a plain file")
 	err = filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
-		if err != nil {
+		if err != nil || path == root {
 			return err
 		}
 		name, err := filepath.Rel(root, path)

@@ -196,11 +196,21 @@ func (d *destination) cleanUp() error {
 	if d.checked == nil {
 		return d.root.RemoveAll(d.work)
 	}
-	for _, path := range slices.Backward(d.checked) {
-		err := d.root.Remove(filepath.Join(d.work, "old", path))
-		if err != nil && !errors.Is(err, os.ErrNotExist) {
-			return err
+	// A root of its own, so that nothing swapped for a symlink in there leads
+	// out of the copy. There is no copy left after a rollback.
+	backup := filepath.Join(d.work, "old")
+	old, err := d.root.OpenRoot(backup)
+	if err == nil {
+		defer func() { _ = old.Close() }()
+		for _, path := range slices.Backward(d.checked) {
+			if err := old.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+				return err
+			}
 		}
+		err = d.root.Remove(backup)
+	}
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
 	}
 	return d.root.Remove(d.work)
 }
