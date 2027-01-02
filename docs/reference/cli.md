@@ -662,14 +662,17 @@ prox skill uninstall --project
 | `--force` | Remove a copy that was edited, or that might have been, with any files prox can't read. |
 | `--json` | Print one JSON object on stdout for success or failure. |
 
-A copy that prox did not write stays, even with `--force`, and so does a Claude
-link that leads elsewhere. With `--json`, each entry in `skills` has `skill`,
-`dir`, `status` (`removed` or `absent`) and, when a link was removed, `link`.
-Nothing to remove exits `0`.
+A copy that prox did not write stays, even with `--force`, and the command exits
+`1`. A Claude link that leads elsewhere stays too. With `--json`, each entry in
+`skills` has `skill`, `dir`, `status` (`removed` or `absent`) and, when a link was
+removed, `link`. Nothing to remove exits `0`.
 
-Without `--force`, prox deletes only the files it checked. One that another
+Without `--force`, prox deletes only the paths it checked. A file that another
 program adds to the folder in that moment stays, and `note` says where. `note`
-reports any other cleanup warning too.
+reports any other cleanup warning too. If the uninstall itself fails, the
+warning is part of the error instead.
+
+Success exits `0`, a failed uninstall `1` and a usage error `2`.
 
 ### version
 
