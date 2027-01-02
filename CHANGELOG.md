@@ -2,6 +2,27 @@
 
 All notable changes to this project will be documented in this file.
 
+## v0.5.2
+
+The bundled agent skill can now be checked and removed, not only installed.
+
+### Added
+
+- **`prox skill status`** (#130): says whether the installed copy is missing,
+  managed or someone else's, whether it was edited since prox wrote it, and
+  whether it is behind this prox. `--json` adds the commands that update and
+  remove it; `--project` looks in the current directory.
+- **`prox skill uninstall`** (#130, #132): removes the copy and its Claude Code
+  link. An edited copy needs `--force`, which also removes one with files it
+  can't read; a copy prox didn't write always stays. Without `--force` it
+  deletes only what it checked, so a file added meanwhile is kept.
+
+### Changed
+
+- **`.prox-managed` marker** (#130): gains a last line, a SHA-256 over the
+  skill's files. `prox skill install` adds it to a copy from v0.5.1, which then
+  reads as updated.
+
 ## v0.5.1
 
 Offline bundled agent skill installation (`prox skill install`) following the

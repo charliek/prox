@@ -113,7 +113,7 @@ func Uninstall(base string, project, force bool) (res Removal, err error) {
 	res = Removal{CLI: "prox", Version: version.Version, Scope: scopeName(project)}
 	var pending []*destination
 	if dir.before != nil {
-		if err := dir.removable(force); err != nil {
+		if _, err := dir.removable(force); err != nil {
 			return res, err
 		}
 		pending = append(pending, dir)
@@ -141,7 +141,7 @@ func Uninstall(base string, project, force bool) (res Removal, err error) {
 	// An edit can land between the first look and the move.
 	if dir.saved {
 		old := destination{path: filepath.Join(dir.root.Name(), dir.work, "old"), before: dir.before}
-		if err := old.removable(force); err != nil {
+		if dir.checked, err = old.removable(force); err != nil {
 			return res, fmt.Errorf("%s changed while prox was removing it", dir.path)
 		}
 	}
@@ -213,21 +213,35 @@ func (d *destination) leadsTo(dir *destination) bool {
 		(dir.before == nil && d.pointsTo(target, dir)))
 }
 
-func (d *destination) removable(force bool) error {
-	state, found, err := d.inspectCopy()
+// removable returns an error unless the copy at d may be removed. Without
+// force it returns what is in the copy, so that nothing more than that goes.
+// With force the marker alone decides and everything goes, files that can't be
+// read too.
+func (d *destination) removable(force bool) ([]string, error) {
+	mark, err := d.readMarker()
+	if err != nil {
+		return nil, err
+	}
+	if mark == nil {
+		return nil, fmt.Errorf("%s was not written by prox, so it stays", d.path)
+	}
+	if force {
+		return nil, nil
+	}
+	now, paths, err := readTree(d.path)
+	if err != nil {
+		return nil, err
+	}
+	found, err := compareCopy(mark, now)
 	switch {
 	case err != nil:
-		return err
-	case state != stateManaged:
-		return fmt.Errorf("%s was not written by prox, so it stays", d.path)
-	case force:
-		return nil
+		return nil, err
 	case found.Edited == nil:
-		return fmt.Errorf("%s may have been edited since prox wrote it, use --force to remove it", d.path)
+		return nil, fmt.Errorf("%s may have been edited since prox wrote it, use --force to remove it", d.path)
 	case *found.Edited:
-		return fmt.Errorf("%s was edited since prox wrote it, use --force to remove it", d.path)
+		return nil, fmt.Errorf("%s was edited since prox wrote it, use --force to remove it", d.path)
 	}
-	return nil
+	return paths, nil
 }
 
 // inspectCopy says what is at d, and how it compares with its marker and
@@ -236,23 +250,46 @@ func (d *destination) inspectCopy() (string, *Copy, error) {
 	if d.before == nil {
 		return stateMissing, nil, nil
 	}
-	if !d.before.IsDir() {
+	mark, err := d.readMarker()
+	if err != nil {
+		return "", nil, err
+	}
+	if mark == nil {
 		return stateUnmanaged, nil, nil
+	}
+	now, _, err := readTree(d.path)
+	if err != nil {
+		return "", nil, err
+	}
+	found, err := compareCopy(mark, now)
+	if err != nil {
+		return "", nil, err
+	}
+	return stateManaged, found, nil
+}
+
+// readMarker returns the marker of the copy at d, or nil when prox didn't
+// write what is there.
+func (d *destination) readMarker() ([]byte, error) {
+	if !d.before.IsDir() {
+		return nil, nil
 	}
 	mark, err := readRegular(filepath.Join(d.path, marker), 4<<20, syscall.O_NOFOLLOW)
 	if errors.Is(err, fs.ErrPermission) {
-		return "", nil, err
+		return nil, err
 	}
 	if err != nil || !ownMarker(mark) {
-		return stateUnmanaged, nil, nil
+		return nil, nil
 	}
+	return mark, nil
+}
+
+// compareCopy compares a copy, which has the fingerprint now, with its marker
+// and with what this binary would write.
+func compareCopy(mark []byte, now string) (*Copy, error) {
 	files, _, err := bundled()
 	if err != nil {
-		return "", nil, err
-	}
-	now, err := treeFingerprint(d.path)
-	if err != nil {
-		return "", nil, err
+		return nil, err
 	}
 	ours := markedFingerprint(files[marker])
 	wrote := markedFingerprint(mark)
@@ -267,7 +304,7 @@ func (d *destination) inspectCopy() (string, *Copy, error) {
 	default:
 		found.Outdated = true
 	}
-	return stateManaged, found, nil
+	return found, nil
 }
 
 // The marker's last line fingerprints the files written beside it. It ends
@@ -293,20 +330,22 @@ func fingerprint(sums map[string][sha256.Size]byte) string {
 	return fmt.Sprintf("%x", sha256.Sum256(lines.Bytes()))
 }
 
-// treeFingerprint is the fingerprint of the files under root, or "" when
-// something there is not a plain file that prox could have written.
-func treeFingerprint(root string) (string, error) {
+// readTree returns the fingerprint of the files under root, or "" when
+// something there is not a plain file that prox could have written. paths
+// is everything it found under root, each directory before what it holds.
+func readTree(root string) (sum string, paths []string, err error) {
 	sums := make(map[string][sha256.Size]byte)
 	foreign := errors.New("not a plain file")
-	err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
-		if err != nil || entry.IsDir() {
+	err = filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
+		if err != nil || path == root {
 			return err
 		}
 		name, err := filepath.Rel(root, path)
 		if err != nil {
 			return err
 		}
-		if name == marker || (entry.Name() == ".DS_Store" && entry.Type().IsRegular()) {
+		paths = append(paths, name)
+		if entry.IsDir() || name == marker || (entry.Name() == ".DS_Store" && entry.Type().IsRegular()) {
 			return nil
 		}
 		data, err := readRegular(path, 4<<20, syscall.O_NOFOLLOW)
@@ -320,10 +359,10 @@ func treeFingerprint(root string) (string, error) {
 		return nil
 	})
 	if errors.Is(err, foreign) {
-		return "", nil
+		return "", nil, nil
 	}
 	if err != nil {
-		return "", err
+		return "", nil, err
 	}
-	return fingerprint(sums), nil
+	return fingerprint(sums), paths, nil
 }
