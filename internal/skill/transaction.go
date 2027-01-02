@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 )
 
 // Each destination gets a private workspace beside the physical skills
@@ -20,6 +21,9 @@ type destination struct {
 	work, slot string // relative to root
 	saved      bool
 	installed  os.FileInfo
+	// checked is all that an uninstall may delete of the saved copy: what
+	// its last look found there. Nil means everything.
+	checked []string
 }
 
 func (d *destination) physical() string { return filepath.Join(d.parent, "prox") }
@@ -172,7 +176,7 @@ func (d *destination) finish(opErr *error, note *string) {
 			return
 		}
 	}
-	if err := d.root.RemoveAll(d.work); err != nil {
+	if err := d.cleanUp(); err != nil {
 		warning := fmt.Errorf("cannot clean up %s: %w", work, err)
 		if *opErr != nil {
 			*opErr = errors.Join(*opErr, warning)
@@ -183,6 +187,32 @@ func (d *destination) finish(opErr *error, note *string) {
 			*note += warning.Error()
 		}
 	}
+}
+
+// cleanUp deletes the workspace. A program that still has the saved copy open
+// can add a file to it after the last look. Deleting only what was seen then
+// leaves that file, because its directory isn't empty.
+func (d *destination) cleanUp() error {
+	if d.checked == nil {
+		return d.root.RemoveAll(d.work)
+	}
+	// A root of its own, so that nothing swapped for a symlink in there leads
+	// out of the copy. There is no copy left after a rollback.
+	backup := filepath.Join(d.work, "old")
+	old, err := d.root.OpenRoot(backup)
+	if err == nil {
+		defer func() { _ = old.Close() }()
+		for _, path := range slices.Backward(d.checked) {
+			if err := old.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+				return err
+			}
+		}
+		err = d.root.Remove(backup)
+	}
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	return d.root.Remove(d.work)
 }
 
 func (d *destination) restore() error {
